@@ -9,6 +9,7 @@
 
 #include <string.h>
 
+#include <algorithm>
 #include <vector>
 
 #include "App.h"
@@ -63,8 +64,34 @@ static const struct {
 	{ "1600%", 16.0f }
 };
 
+static GtkPageSetup* sPageSetup = NULL;
+static GtkPrintSettings* sPrintSettings = NULL;
+
 
 namespace {
+
+void
+DrawPage(GtkPrintOperation*, GtkPrintContext* context, gint, gpointer data)
+{
+	Bitmap* image = (Bitmap*)data;
+	cairo_t* context_cr = gtk_print_context_get_cairo_context(context);
+	double width = gtk_print_context_get_width(context);
+	double height = gtk_print_context_get_height(context);
+	double scale = std::min(1.0, std::min(width / image->Width(),
+		height / image->Height()));
+	double imageWidth = image->Width() * scale;
+	double imageHeight = image->Height() * scale;
+	double x = (width - imageWidth) / 2;
+	double y = (height - imageHeight) / 2;
+
+	cairo_save(context_cr);
+	cairo_translate(context_cr, x, y);
+	cairo_scale(context_cr, scale, scale);
+	cairo_set_source_surface(context_cr, image->Surface(), 0, 0);
+	cairo_paint(context_cr);
+	cairo_restore(context_cr);
+}
+
 
 GtkWidget*
 AddItem(GtkWidget* menu, const char* label, const char* name,
@@ -230,6 +257,24 @@ MainWindow::MainWindow(GtkApplication* application, Bitmap* image,
 		+[](GtkWidget*, GdkEvent*, gpointer self) -> gboolean {
 			return !((MainWindow*)self)->RequestClose();
 		}), this);
+	gtk_drag_dest_set(fWindow, GTK_DEST_DEFAULT_ALL, NULL, 0,
+		GDK_ACTION_COPY);
+	gtk_drag_dest_add_uri_targets(fWindow);
+	g_signal_connect(fWindow, "drag-data-received", G_CALLBACK(
+		+[](GtkWidget*, GdkDragContext*, gint, gint,
+			GtkSelectionData* data, guint, guint, gpointer) {
+			gchar** uris = gtk_selection_data_get_uris(data);
+			if (uris == NULL)
+				return;
+			for (gchar** uri = uris; *uri != NULL; uri++) {
+				gchar* path = g_filename_from_uri(*uri, NULL, NULL);
+				if (path != NULL) {
+					App::OpenFile(path);
+					g_free(path);
+				}
+			}
+			g_strfreev(uris);
+		}), NULL);
 	// The window is gone: so are we.
 	g_signal_connect(fWindow, "destroy", G_CALLBACK(
 		+[](GtkWidget*, gpointer self) {
@@ -486,12 +531,6 @@ MainWindow::_BuildMenuBar()
 	AddItem(menu, _("About EasyPaint…"), "About EasyPaint…", activate,
 		this, fMenuItems, fAccelGroup);
 
-	const char* disabled[] = {
-		"Page setup…", "Print…", "About EasyPaint…"
-	};
-	for (const char* name : disabled)
-		_SetSensitive(name, false);
-
 	return bar;
 }
 
@@ -734,12 +773,54 @@ MainWindow::RequestClose()
 void
 MainWindow::_PageSetup()
 {
+	if (sPrintSettings == NULL)
+		sPrintSettings = gtk_print_settings_new();
+	sPageSetup = gtk_print_run_page_setup_dialog(GTK_WINDOW(fWindow),
+		sPageSetup, sPrintSettings);
 }
 
 
 void
 MainWindow::_Print()
 {
+	fCanvas->FinishTools();
+	GtkPrintOperation* operation = gtk_print_operation_new();
+	gtk_print_operation_set_n_pages(operation, 1);
+	if (sPageSetup != NULL)
+		gtk_print_operation_set_default_page_setup(operation, sPageSetup);
+	if (sPrintSettings != NULL)
+		gtk_print_operation_set_print_settings(operation, sPrintSettings);
+	g_signal_connect(operation, "draw-page", G_CALLBACK(DrawPage),
+		fCanvas->Image());
+
+	GError* error = NULL;
+	gtk_print_operation_run(operation, GTK_PRINT_OPERATION_ACTION_PRINT_DIALOG,
+		GTK_WINDOW(fWindow), &error);
+
+	GtkPageSetup* page = gtk_print_operation_get_default_page_setup(
+		operation);
+	if (page != NULL) {
+		if (sPageSetup != NULL)
+			g_object_unref(sPageSetup);
+		sPageSetup = (GtkPageSetup*)g_object_ref(page);
+	}
+	GtkPrintSettings* settings = gtk_print_operation_get_print_settings(
+		operation);
+	if (settings != NULL) {
+		if (sPrintSettings != NULL)
+			g_object_unref(sPrintSettings);
+		sPrintSettings = (GtkPrintSettings*)g_object_ref(settings);
+	}
+	g_object_unref(operation);
+
+	if (error != NULL) {
+		GtkWidget* alert = gtk_message_dialog_new(GTK_WINDOW(fWindow),
+			GTK_DIALOG_MODAL, GTK_MESSAGE_ERROR, GTK_BUTTONS_OK,
+			"%s", error->message);
+		gtk_dialog_run(GTK_DIALOG(alert));
+		gtk_widget_destroy(alert);
+		g_error_free(error);
+	}
 }
 
 
@@ -847,6 +928,24 @@ MainWindow::_SelectionMenu()
 void
 MainWindow::_About()
 {
+	const char* about = _("EasyPaint %s\n\n"
+		"A simple bitmap graphics editor.\n\n"
+		"Written in Qt by the EasyPaint team (2012): Nikita Grishko, "
+		"Artem Stepanyuk, Denis Klimenko and Bahdan Siamionau.\n"
+		"Moved to Qt 5 for Haiku by Michel Clasquin-Johnson.\n"
+		"Ported to Haiku's own interface in 2026.\n\n"
+		"https://github.com/Gr1N/EasyPaint\n\n"
+		"Distributed under the MIT license.");
+	gchar* text = g_strdup_printf(about, APP_VERSION);
+	gchar* full = g_strdup_printf("%s\n\n%s", text,
+		_("GTK interface added in 2026."));
+	GtkWidget* alert = gtk_message_dialog_new(GTK_WINDOW(fWindow),
+		GTK_DIALOG_MODAL, GTK_MESSAGE_INFO, GTK_BUTTONS_OK, "%s", full);
+	gtk_window_set_title(GTK_WINDOW(alert), _("About EasyPaint"));
+	gtk_dialog_run(GTK_DIALOG(alert));
+	gtk_widget_destroy(alert);
+	g_free(full);
+	g_free(text);
 }
 
 

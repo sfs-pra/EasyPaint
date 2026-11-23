@@ -80,6 +80,9 @@ msgstr "Не сохранять"
 msgid "EasyPaint %s\n\nA simple bitmap graphics editor.\n\nWritten in Qt by the EasyPaint team (2012): Nikita Grishko, Artem Stepanyuk, Denis Klimenko and Bahdan Siamionau.\nMoved to Qt 5 for Haiku by Michel Clasquin-Johnson.\nPorted to Haiku's own interface in 2026.\n\nhttps://github.com/Gr1N/EasyPaint\n\nDistributed under the MIT license."
 msgstr "EasyPaint %s\n\nПростой растровый графический редактор.\n\nНаписан на Qt командой EasyPaint (2012): Никита Гришко, Артём Степанюк, Денис Клименко и Бахдан Сиамёнов.\nПеренесён на Qt 5 для Haiku: Мишель Клакен-Джонсон.\nПортирован на собственный интерфейс Haiku в 2026 году.\n\nhttps://github.com/Gr1N/EasyPaint\n\nРаспространяется по лицензии MIT."
 
+msgid "GTK interface added in 2026."
+msgstr "Интерфейс GTK добавлен в 2026 году."
+
 msgid "EasyPaint: Open image"
 msgstr "EasyPaint: Открыть изображение"
 

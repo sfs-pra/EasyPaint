@@ -111,6 +111,11 @@ SelfTest()
 	CHECK(window->MenuItemSensitive("Image size…"));
 	CHECK(window->MenuItemSensitive("Canvas size…"));
 	CHECK(window->MenuItemSensitive("Settings…"));
+	CHECK(window->MenuItemSensitive("Page setup…"));
+	CHECK(window->MenuItemSensitive("Print…"));
+	CHECK(window->MenuItemSensitive("About EasyPaint…"));
+	CHECK(window->MenuItemSensitive("Close"));
+	CHECK(window->MenuItemSensitive("Quit"));
 	CHECK(window->MenuItemSensitive("Gaussian blur…"));
 	CHECK(window->MenuItemSensitive("Sharpen…"));
 	CHECK(window->MenuItemSensitive("Custom…"));
