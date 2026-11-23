@@ -14,6 +14,7 @@
 #include "App.h"
 #include "CanvasView.h"
 #include "Settings.h"
+#include "ToolBox.h"
 
 
 static const char* kToolLabels[TOOL_COUNT] = {
@@ -141,10 +142,17 @@ MainWindow::MainWindow(GtkApplication* application, Bitmap* image,
 	GtkWidget* rows = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 	gtk_box_pack_start(GTK_BOX(rows), _BuildMenuBar(), FALSE, FALSE, 0);
 
+	fToolBox = new ToolBox();
 	fScroller = gtk_scrolled_window_new(NULL, NULL);
 	gtk_widget_set_size_request(fScroller, 200, 150);
 	gtk_container_add(GTK_CONTAINER(fScroller), fCanvas->Widget());
-	gtk_box_pack_start(GTK_BOX(rows), fScroller, TRUE, TRUE, 0);
+
+	GtkWidget* work = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+	gtk_box_pack_start(GTK_BOX(work), fToolBox->Widget(), FALSE, FALSE, 0);
+	gtk_box_pack_start(GTK_BOX(work),
+		gtk_separator_new(GTK_ORIENTATION_VERTICAL), FALSE, FALSE, 0);
+	gtk_box_pack_start(GTK_BOX(work), fScroller, TRUE, TRUE, 0);
+	gtk_box_pack_start(GTK_BOX(rows), work, TRUE, TRUE, 0);
 	gtk_box_pack_start(GTK_BOX(rows), _BuildStatusBar(), FALSE, FALSE, 0);
 	gtk_container_add(GTK_CONTAINER(fWindow), rows);
 
@@ -166,6 +174,7 @@ MainWindow::MainWindow(GtkApplication* application, Bitmap* image,
 MainWindow::~MainWindow()
 {
 	App::WindowClosed(this);
+	delete fToolBox;
 	delete fCanvas;
 }
 
@@ -179,6 +188,18 @@ MainWindow::ActivateMenu(const char* label)
 		return false;
 	gtk_menu_item_activate(GTK_MENU_ITEM(it->second));
 	return true;
+}
+
+
+bool
+MainWindow::MenuItemActive(const char* label) const
+{
+	std::map<std::string, GtkWidget*>::const_iterator it
+		= fMenuItems.find(label);
+	if (it == fMenuItems.end()
+		|| !GTK_IS_CHECK_MENU_ITEM(it->second))
+		return false;
+	return gtk_check_menu_item_get_active(GTK_CHECK_MENU_ITEM(it->second));
 }
 
 
@@ -198,6 +219,7 @@ MainWindow::UpdateState()
 			GTK_CHECK_MENU_ITEM(fToolItems[i]), i == tool);
 	}
 	fUpdating = false;
+	fToolBox->Update();
 }
 
 

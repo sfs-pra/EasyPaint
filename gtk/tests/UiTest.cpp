@@ -16,6 +16,7 @@
 #include "CanvasView.h"
 #include "MainWindow.h"
 #include "Settings.h"
+#include "ToolBox.h"
 
 static int sFailures = 0;
 
@@ -99,6 +100,18 @@ SelfTest()
 	CHECK(window->ActivateMenu("400%"));
 	CHECK(canvas->Zoom() == 4);
 	CHECK(!window->ActivateMenu("Save"));
+
+	// Tool box: buttons, menu radio items and the pen-size field stay in
+	// step with the shared drawing state.
+	ToolBox* toolBox = window->ToolPanel();
+	gtk_button_clicked(GTK_BUTTON(toolBox->Button(TOOL_LINE)));
+	CHECK(gSettings->Tool() == TOOL_LINE);
+	App::SetTool(TOOL_FILL);
+	CHECK(gtk_toggle_button_get_active(
+		GTK_TOGGLE_BUTTON(toolBox->Button(TOOL_FILL))));
+	CHECK(window->MenuItemActive("Fill"));
+	App::SetPenSize(7);
+	CHECK(toolBox->PenSize() == 7);
 
 	// Zooming scrolls so that the point under the pointer stays put.
 	canvas->SetZoom(4, Point(100, 60));

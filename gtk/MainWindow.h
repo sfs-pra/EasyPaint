@@ -18,6 +18,7 @@
 
 class Bitmap;
 class CanvasView;
+class ToolBox;
 
 
 class MainWindow {
@@ -30,10 +31,12 @@ public:
 
 			GtkWidget*			Window() const { return fWindow; }
 			CanvasView*			Canvas() const { return fCanvas; }
+			ToolBox*			ToolPanel() const { return fToolBox; }
 
 			// Runs a menu item by its English label. Returns false if it
 			// doesn't exist or is disabled (used by tests/UiTest.cpp).
 			bool				ActivateMenu(const char* label);
+			bool				MenuItemActive(const char* label) const;
 
 			// The shared drawing state (tool, colours, pen size) changed.
 			void				UpdateState();
@@ -65,6 +68,7 @@ private:
 			GtkWidget*			fWindow;
 			GtkWidget*			fScroller;
 			CanvasView*			fCanvas;
+			ToolBox*			fToolBox;
 
 			GtkAccelGroup*		fAccelGroup;
 			std::map<std::string, GtkWidget*> fMenuItems;

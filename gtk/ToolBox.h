@@ -1,0 +1,47 @@
+/*
+ * EasyPaint for GTK - a simple bitmap graphics editor
+ * Copyright (c) 2012 EasyPaint <https://github.com/Gr1N/EasyPaint>
+ * Distributed under the terms of the MIT License.
+ *
+ * The tool box: the tool buttons, the two colour swatches and the pen size.
+ * It owns a GtkGrid but is not a widget itself.
+ */
+#ifndef TOOL_BOX_H
+#define TOOL_BOX_H
+
+#include <gtk/gtk.h>
+
+#include "Constants.h"
+
+
+GdkRGBA		ToGdkColor(rgb_color color);
+rgb_color	FromGdkColor(const GdkRGBA& color);
+
+
+class ToolBox {
+public:
+								ToolBox();
+								~ToolBox();
+
+			GtkWidget*			Widget() const { return fWidget; }
+			GtkWidget*			Button(tool_id tool) const
+									{ return fButtons[tool]; }
+			int32				PenSize() const;
+
+			// Shows the shared drawing state. Signal handlers do nothing
+			// while fUpdating is set, otherwise they would feed it back.
+			void				Update();
+
+private:
+								ToolBox(const ToolBox&);
+			ToolBox&			operator=(const ToolBox&);
+
+			GtkWidget*			fWidget;
+			GtkWidget*			fButtons[TOOL_COUNT];
+			GtkWidget*			fSwatches[2];
+			GtkWidget*			fPenSpin;
+			bool				fUpdating;
+};
+
+
+#endif	// TOOL_BOX_H
