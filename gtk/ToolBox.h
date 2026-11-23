@@ -18,6 +18,22 @@ GdkRGBA		ToGdkColor(rgb_color color);
 rgb_color	FromGdkColor(const GdkRGBA& color);
 
 
+class PaletteBar {
+public:
+								PaletteBar();
+
+			GtkWidget*			Widget() const { return fWidget; }
+			// What a left or right click on a palette sample would do.
+			void				Choose(int index, bool secondary);
+
+private:
+								PaletteBar(const PaletteBar&);
+			PaletteBar&			operator=(const PaletteBar&);
+
+			GtkWidget*			fWidget;
+};
+
+
 class ToolBox {
 public:
 								ToolBox();

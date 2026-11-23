@@ -109,6 +109,32 @@ AddSeparator(GtkWidget* menu)
 		gtk_separator_menu_item_new());
 }
 
+gboolean
+DrawStatusSwatch(GtkWidget* widget, cairo_t* context, gpointer data)
+{
+	(void)data;
+	uint32 pixel = GPOINTER_TO_UINT(g_object_get_data(
+		G_OBJECT(widget), "picked-color"));
+	int size = gtk_widget_get_allocated_width(widget);
+	if (size <= 0)
+		return FALSE;
+
+	cairo_set_line_width(context, 1);
+	cairo_set_source_rgb(context, 0, 0, 0);
+	cairo_rectangle(context, 0.5, 0.5, size - 1, size - 1);
+	cairo_stroke(context);
+
+	GdkRGBA color;
+	color.red = ImageOps::Red(pixel) / 255.0;
+	color.green = ImageOps::Green(pixel) / 255.0;
+	color.blue = ImageOps::Blue(pixel) / 255.0;
+	color.alpha = 1.0;
+	gdk_cairo_set_source_rgba(context, &color);
+	cairo_rectangle(context, 2, 2, size - 4, size - 4);
+	cairo_fill(context);
+	return FALSE;
+}
+
 }	// anonymous namespace
 
 
@@ -119,6 +145,9 @@ MainWindow::MainWindow(GtkApplication* application, Bitmap* image,
 	fTool(gSettings->Tool())
 {
 	fUpdating = false;
+	fColorSwatch = NULL;
+	fRgbLabel = NULL;
+	fHasPointerColor = false;
 	fWindow = gtk_application_window_new(application);
 	gtk_window_set_default_size(GTK_WINDOW(fWindow),
 		gSettings->WindowWidth(), gSettings->WindowHeight());
@@ -131,18 +160,37 @@ MainWindow::MainWindow(GtkApplication* application, Bitmap* image,
 		_UpdateStatus();
 		_UpdateMenus();
 	};
-	fCanvas->OnPointer = [this](bool inside, Point where, bool, rgb_color) {
+	fCanvas->OnPointer = [this](bool inside, Point where, bool hasColor,
+		rgb_color color) {
 		gchar* text = inside
 			? g_strdup_printf("%d,%d", (int)where.x, (int)where.y)
 			: g_strdup("");
 		gtk_label_set_text(GTK_LABEL(fPositionLabel), text);
 		g_free(text);
+
+		fHasPointerColor = inside && hasColor;
+		if (fHasPointerColor) {
+			gchar* rgb = g_strdup_printf("RGB: %d, %d, %d", color.red,
+				color.green, color.blue);
+			gtk_label_set_text(GTK_LABEL(fRgbLabel), rgb);
+			g_free(rgb);
+			g_object_set_data(G_OBJECT(fColorSwatch), "picked-color",
+				GUINT_TO_POINTER(ImageOps::MakePixel(color.red,
+					color.green, color.blue, color.alpha)));
+			gtk_widget_queue_draw(fColorSwatch);
+			gtk_widget_show(fColorSwatch);
+			gtk_widget_show(fRgbLabel);
+		} else {
+			gtk_widget_hide(fColorSwatch);
+			gtk_widget_hide(fRgbLabel);
+		}
 	};
 
 	GtkWidget* rows = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 	gtk_box_pack_start(GTK_BOX(rows), _BuildMenuBar(), FALSE, FALSE, 0);
 
 	fToolBox = new ToolBox();
+	fPalette = new PaletteBar();
 	fScroller = gtk_scrolled_window_new(NULL, NULL);
 	gtk_widget_set_size_request(fScroller, 200, 150);
 	gtk_container_add(GTK_CONTAINER(fScroller), fCanvas->Widget());
@@ -153,6 +201,7 @@ MainWindow::MainWindow(GtkApplication* application, Bitmap* image,
 		gtk_separator_new(GTK_ORIENTATION_VERTICAL), FALSE, FALSE, 0);
 	gtk_box_pack_start(GTK_BOX(work), fScroller, TRUE, TRUE, 0);
 	gtk_box_pack_start(GTK_BOX(rows), work, TRUE, TRUE, 0);
+	gtk_box_pack_start(GTK_BOX(rows), fPalette->Widget(), FALSE, FALSE, 0);
 	gtk_box_pack_start(GTK_BOX(rows), _BuildStatusBar(), FALSE, FALSE, 0);
 	gtk_container_add(GTK_CONTAINER(fWindow), rows);
 
@@ -167,6 +216,10 @@ MainWindow::MainWindow(GtkApplication* application, Bitmap* image,
 	_UpdateMenus();
 	UpdateState();
 	gtk_widget_show_all(fWindow);
+	if (!fHasPointerColor) {
+		gtk_widget_hide(fColorSwatch);
+		gtk_widget_hide(fRgbLabel);
+	}
 	gtk_widget_grab_focus(fCanvas->Widget());
 }
 
@@ -174,6 +227,7 @@ MainWindow::MainWindow(GtkApplication* application, Bitmap* image,
 MainWindow::~MainWindow()
 {
 	App::WindowClosed(this);
+	delete fPalette;
 	delete fToolBox;
 	delete fCanvas;
 }
@@ -552,11 +606,21 @@ MainWindow::_BuildStatusBar()
 	gtk_label_set_xalign(GTK_LABEL(fSizeLabel), 0);
 	gtk_label_set_xalign(GTK_LABEL(fPositionLabel), 0);
 
+	fColorSwatch = gtk_drawing_area_new();
+	gtk_widget_set_size_request(fColorSwatch, 12, 12);
+	g_object_set_data(G_OBJECT(fColorSwatch), "picked-color",
+		GUINT_TO_POINTER(0xffffffff));
+	g_signal_connect(fColorSwatch, "draw",
+		G_CALLBACK(DrawStatusSwatch), NULL);
+	fRgbLabel = gtk_label_new("");
+
 	GtkWidget* bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
 	g_object_set(bar, "margin", 4, NULL);
 	gtk_box_pack_start(GTK_BOX(bar), fSizeLabel, FALSE, FALSE, 0);
 	gtk_box_pack_start(GTK_BOX(bar), fPositionLabel, FALSE, FALSE, 0);
 	gtk_box_pack_start(GTK_BOX(bar), fZoomLabel, FALSE, FALSE, 0);
+	gtk_box_pack_end(GTK_BOX(bar), fRgbLabel, FALSE, FALSE, 0);
+	gtk_box_pack_end(GTK_BOX(bar), fColorSwatch, FALSE, FALSE, 0);
 	return bar;
 }
 

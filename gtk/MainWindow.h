@@ -18,6 +18,7 @@
 
 class Bitmap;
 class CanvasView;
+class PaletteBar;
 class ToolBox;
 
 
@@ -32,6 +33,7 @@ public:
 			GtkWidget*			Window() const { return fWindow; }
 			CanvasView*			Canvas() const { return fCanvas; }
 			ToolBox*			ToolPanel() const { return fToolBox; }
+			PaletteBar*			Palette() const { return fPalette; }
 
 			// Runs a menu item by its English label. Returns false if it
 			// doesn't exist or is disabled (used by tests/UiTest.cpp).
@@ -69,6 +71,7 @@ private:
 			GtkWidget*			fScroller;
 			CanvasView*			fCanvas;
 			ToolBox*			fToolBox;
+			PaletteBar*			fPalette;
 
 			GtkAccelGroup*		fAccelGroup;
 			std::map<std::string, GtkWidget*> fMenuItems;
@@ -78,6 +81,9 @@ private:
 			GtkWidget*			fSizeLabel;
 			GtkWidget*			fPositionLabel;
 			GtkWidget*			fZoomLabel;
+			GtkWidget*			fColorSwatch;
+			GtkWidget*			fRgbLabel;
+			bool				fHasPointerColor;
 
 			// Empty for an image that has never been saved.
 			std::string			fPath;

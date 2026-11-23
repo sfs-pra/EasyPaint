@@ -113,6 +113,13 @@ SelfTest()
 	App::SetPenSize(7);
 	CHECK(toolBox->PenSize() == 7);
 
+	// Palette samples set the primary and secondary colours.
+	PaletteBar* palette = window->Palette();
+	palette->Choose(2, false);
+	CHECK(gSettings->PrimaryColor() == make_color(255, 0, 0));
+	palette->Choose(4, true);
+	CHECK(gSettings->SecondaryColor() == make_color(0, 255, 0));
+
 	// Zooming scrolls so that the point under the pointer stays put.
 	canvas->SetZoom(4, Point(100, 60));
 	Pump();
