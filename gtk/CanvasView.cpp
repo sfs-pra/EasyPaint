@@ -1,0 +1,937 @@
+/*
+ * EasyPaint for GTK - a simple bitmap graphics editor
+ * Copyright (c) 2012 EasyPaint <https://github.com/Gr1N/EasyPaint>
+ * Distributed under the terms of the MIT License.
+ */
+#include "CanvasView.h"
+
+#include <gtk/gtk.h>
+
+#include <math.h>
+
+#include <algorithm>
+
+#include "Cursors.h"
+#include "ImageIO.h"
+#include "Painter.h"
+#include "Settings.h"
+#include "Tools.h"
+
+
+static const float kGripSize = 6;
+static const float kMinZoom = 0.25f;
+static const float kMaxZoom = 16.0f;
+
+
+CanvasView::CanvasView(Bitmap* image)
+	:
+	fWidget(NULL),
+	fImage(image),
+	fPainter(NULL),
+	fPreviewBase(NULL),
+	fActiveTool(NULL),
+	fZoom(1.0f),
+	fModified(false),
+	fButtons(0),
+	fPressedButton(0),
+	fResizingCanvas(false),
+	fResizeOriginal(NULL),
+	fLastPointer(-1, -1),
+	fHasPendingScroll(false)
+{
+	fSelectionTool = new SelectionTool(this);
+	fTextTool = new TextTool(this);
+	fTools[TOOL_SELECTION] = fSelectionTool;
+	fTools[TOOL_ERASER] = new PenTool(this, true);
+	fTools[TOOL_COLOR_PICKER] = new ColorPickerTool(this);
+	fTools[TOOL_MAGNIFIER] = new MagnifierTool(this);
+	fTools[TOOL_PEN] = new PenTool(this, false);
+	fTools[TOOL_LINE] = new ShapeTool(this, ShapeTool::SHAPE_LINE);
+	fTools[TOOL_SPRAY] = new SprayTool(this);
+	fTools[TOOL_FILL] = new FillTool(this);
+	fTools[TOOL_RECTANGLE] = new ShapeTool(this, ShapeTool::SHAPE_RECTANGLE);
+	fTools[TOOL_ELLIPSE] = new ShapeTool(this, ShapeTool::SHAPE_ELLIPSE);
+	fTools[TOOL_CURVE] = new CurveTool(this);
+	fTools[TOOL_TEXT] = fTextTool;
+}
+
+
+CanvasView::~CanvasView()
+{
+	// Whoever listened is going away with us.
+	OnChanged = nullptr;
+	OnPointer = nullptr;
+	OnSelectionMenu = nullptr;
+	OnOpenTextWindow = nullptr;
+	OnCloseTextWindow = nullptr;
+
+	if (fWidget != NULL) {
+		g_signal_handlers_disconnect_by_data(fWidget, this);
+		g_object_unref(fWidget);
+		fWidget = NULL;
+	}
+	for (int32 i = 0; i < TOOL_COUNT; i++)
+		delete fTools[i];
+	_ClearHistory(fUndo);
+	_ClearHistory(fRedo);
+	delete fPainter;
+	delete fPreviewBase;
+	delete fResizeOriginal;
+	delete fImage;
+}
+
+
+// #pragma mark - The widget
+
+
+// The buttons the tools know about; 0 for any other.
+static uint32
+ButtonFor(guint gdkButton)
+{
+	if (gdkButton == GDK_BUTTON_PRIMARY)
+		return B_PRIMARY_MOUSE_BUTTON;
+	if (gdkButton == GDK_BUTTON_SECONDARY)
+		return B_SECONDARY_MOUSE_BUTTON;
+	return 0;
+}
+
+
+GtkWidget*
+CanvasView::Widget()
+{
+	if (fWidget != NULL)
+		return fWidget;
+
+	fWidget = gtk_drawing_area_new();
+	// Ours until the destructor, whatever the containers do.
+	g_object_ref_sink(fWidget);
+	gtk_widget_set_can_focus(fWidget, TRUE);
+	gtk_widget_add_events(fWidget, GDK_BUTTON_PRESS_MASK
+		| GDK_BUTTON_RELEASE_MASK | GDK_POINTER_MOTION_MASK
+		| GDK_LEAVE_NOTIFY_MASK | GDK_KEY_PRESS_MASK);
+
+	g_signal_connect(fWidget, "draw", G_CALLBACK(
+		+[](GtkWidget*, cairo_t* context, gpointer self) -> gboolean {
+			((CanvasView*)self)->Draw(context);
+			return TRUE;
+		}), this);
+	g_signal_connect(fWidget, "button-press-event", G_CALLBACK(
+		+[](GtkWidget*, GdkEventButton* event, gpointer data) -> gboolean {
+			CanvasView* self = (CanvasView*)data;
+			// A double click also arrives as two plain presses.
+			if (event->type != GDK_BUTTON_PRESS)
+				return TRUE;
+			uint32 buttons = ButtonFor(event->button);
+			if (buttons == 0 || self->fPressedButton != 0)
+				return TRUE;
+			// Control-click is the secondary button for one-button mice.
+			if (buttons == B_PRIMARY_MOUSE_BUTTON
+				&& (event->state & GDK_CONTROL_MASK) != 0) {
+				buttons = B_SECONDARY_MOUSE_BUTTON;
+			}
+			self->fPressedButton = event->button;
+			self->MouseDown(Point(event->x, event->y), buttons);
+			return TRUE;
+		}), this);
+	g_signal_connect(fWidget, "button-release-event", G_CALLBACK(
+		+[](GtkWidget*, GdkEventButton* event, gpointer data) -> gboolean {
+			CanvasView* self = (CanvasView*)data;
+			if (event->button != self->fPressedButton)
+				return TRUE;
+			self->fPressedButton = 0;
+			self->MouseUp(Point(event->x, event->y));
+			return TRUE;
+		}), this);
+	g_signal_connect(fWidget, "motion-notify-event", G_CALLBACK(
+		+[](GtkWidget*, GdkEventMotion* event, gpointer data) -> gboolean {
+			CanvasView* self = (CanvasView*)data;
+			self->MouseMoved(Point(event->x, event->y),
+				self->fPressedButton != 0);
+			return TRUE;
+		}), this);
+	g_signal_connect(fWidget, "leave-notify-event", G_CALLBACK(
+		+[](GtkWidget*, GdkEventCrossing*, gpointer self) -> gboolean {
+			((CanvasView*)self)->MouseExited();
+			return FALSE;
+		}), this);
+	g_signal_connect(fWidget, "key-press-event", G_CALLBACK(
+		+[](GtkWidget*, GdkEventKey* event, gpointer self) -> gboolean {
+			return ((CanvasView*)self)->KeyDown(event->keyval);
+		}), this);
+	g_signal_connect(fWidget, "realize", G_CALLBACK(
+		+[](GtkWidget*, gpointer self) {
+			((CanvasView*)self)->UpdateCursor();
+		}), this);
+	// The scroll bars only know the new size once it is allocated, so a
+	// zoom scrolls here.
+	g_signal_connect_after(fWidget, "size-allocate", G_CALLBACK(
+		+[](GtkWidget* widget, GdkRectangle*, gpointer data) {
+			CanvasView* self = (CanvasView*)data;
+			if (!self->fHasPendingScroll)
+				return;
+			self->fHasPendingScroll = false;
+			GtkWidget* scroller = gtk_widget_get_ancestor(widget,
+				GTK_TYPE_SCROLLED_WINDOW);
+			if (scroller == NULL)
+				return;
+			gtk_adjustment_set_value(gtk_scrolled_window_get_hadjustment(
+				GTK_SCROLLED_WINDOW(scroller)), self->fPendingScroll.x);
+			gtk_adjustment_set_value(gtk_scrolled_window_get_vadjustment(
+				GTK_SCROLLED_WINDOW(scroller)), self->fPendingScroll.y);
+		}), this);
+
+	_UpdateWidgetSize();
+	return fWidget;
+}
+
+
+// #pragma mark - The image
+
+
+int32
+CanvasView::ImageWidth() const
+{
+	return fImage->Width();
+}
+
+
+int32
+CanvasView::ImageHeight() const
+{
+	return fImage->Height();
+}
+
+
+Rect
+CanvasView::ImageBounds() const
+{
+	return fImage->Bounds();
+}
+
+
+ImageOps::Pixels
+CanvasView::Pixels() const
+{
+	return fImage->Pixels();
+}
+
+
+Bitmap*
+CanvasView::CopyImage() const
+{
+	return ImageIO::Copy(fImage);
+}
+
+
+void
+CanvasView::ReplaceImage(Bitmap* image, bool pushUndo)
+{
+	if (image == NULL)
+		return;
+	if (pushUndo)
+		PushUndo();
+
+	delete fImage;
+	fImage = image;
+
+	delete fPreviewBase;
+	fPreviewBase = NULL;
+	SetModified(true);
+	_ImageSizeChanged();
+}
+
+
+bool
+CanvasView::IsBusy() const
+{
+	return fActiveTool != NULL || fResizingCanvas || HasSelection()
+		|| fTextTool->IsEditing();
+}
+
+
+void
+CanvasView::SetModified(bool modified)
+{
+	fModified = modified;
+	NotifyChanged();
+}
+
+
+// #pragma mark - Drawing for the tools
+
+
+Painter*
+CanvasView::BeginDrawing()
+{
+	delete fPainter;
+	fPainter = new Painter(fImage);
+	return fPainter;
+}
+
+
+void
+CanvasView::EndDrawing()
+{
+	delete fPainter;
+	fPainter = NULL;
+	fModified = true;
+}
+
+
+void
+CanvasView::SavePreviewBase()
+{
+	delete fPreviewBase;
+	fPreviewBase = ImageIO::Copy(fImage);
+}
+
+
+void
+CanvasView::RestorePreviewBase()
+{
+	if (fPreviewBase == NULL)
+		return;
+	ImageOps::Pixels from = fPreviewBase->Pixels();
+	ImageOps::Blit(from, 0, 0, from.width, from.height, fImage->Pixels(),
+		0, 0);
+}
+
+
+void
+CanvasView::DropPreviewBase()
+{
+	delete fPreviewBase;
+	fPreviewBase = NULL;
+}
+
+
+// #pragma mark - Undo
+
+
+void
+CanvasView::PushUndo()
+{
+	Bitmap* snapshot = ImageIO::Copy(fImage);
+	if (snapshot == NULL)
+		return;
+	fUndo.push_back(snapshot);
+	_TrimHistory(fUndo);
+	_ClearHistory(fRedo);
+	NotifyChanged();
+}
+
+
+void
+CanvasView::DropLastUndo()
+{
+	if (fUndo.empty())
+		return;
+	delete fUndo.back();
+	fUndo.pop_back();
+	NotifyChanged();
+}
+
+
+void
+CanvasView::Undo()
+{
+	FinishTools();
+	if (fUndo.empty())
+		return;
+	Bitmap* previous = fUndo.back();
+	fUndo.pop_back();
+	fRedo.push_back(ImageIO::Copy(fImage));
+	ReplaceImage(previous, false);
+}
+
+
+void
+CanvasView::Redo()
+{
+	FinishTools();
+	if (fRedo.empty())
+		return;
+	Bitmap* next = fRedo.back();
+	fRedo.pop_back();
+	fUndo.push_back(ImageIO::Copy(fImage));
+	_TrimHistory(fUndo);
+	ReplaceImage(next, false);
+}
+
+
+void
+CanvasView::_TrimHistory(std::deque<Bitmap*>& history)
+{
+	size_t depth = std::max(gSettings->HistoryDepth(), (int32)1);
+	while (history.size() > depth) {
+		delete history.front();
+		history.pop_front();
+	}
+}
+
+
+void
+CanvasView::_ClearHistory(std::deque<Bitmap*>& history)
+{
+	for (Bitmap* bitmap : history)
+		delete bitmap;
+	history.clear();
+}
+
+
+// #pragma mark - Selection and clipboard
+
+
+bool
+CanvasView::HasSelection() const
+{
+	return fSelectionTool->HasSelection();
+}
+
+
+void
+CanvasView::Cut()
+{
+	if (!HasSelection())
+		return;
+	fSelectionTool->Copy();
+	fSelectionTool->Delete();
+}
+
+
+void
+CanvasView::Copy()
+{
+	fSelectionTool->Copy();
+}
+
+
+void
+CanvasView::Paste()
+{
+	Bitmap* bitmap = ImageIO::PasteFromClipboard();
+	if (bitmap == NULL)
+		return;
+
+	// Paste at the top left of what's visible.
+	Point where = ToImage(_VisibleRect().LeftTop());
+	where.x = std::max(0.0f, std::min(where.x, (float)ImageWidth() - 1));
+	where.y = std::max(0.0f, std::min(where.y, (float)ImageHeight() - 1));
+	for (int32 i = 0; i < TOOL_COUNT; i++) {
+		if (i != TOOL_SELECTION)
+			fTools[i]->Finish();
+	}
+	fSelectionTool->Paste(bitmap, where);
+}
+
+
+void
+CanvasView::SelectAll()
+{
+	FinishTools();
+	fSelectionTool->SelectAll();
+}
+
+
+void
+CanvasView::DeleteSelection()
+{
+	fSelectionTool->Delete();
+}
+
+
+void
+CanvasView::FinishTools()
+{
+	for (int32 i = 0; i < TOOL_COUNT; i++)
+		fTools[i]->Finish();
+}
+
+
+void
+CanvasView::ToolChanged()
+{
+	FinishTools();
+	UpdateCursor();
+	Invalidate();
+}
+
+
+void
+CanvasView::SetText(const char* text)
+{
+	fTextTool->SetText(text);
+}
+
+
+void
+CanvasView::TextDone(bool cancel)
+{
+	fTextTool->Done(cancel);
+}
+
+
+// #pragma mark - Image menu and effects
+
+
+void
+CanvasView::ApplySimpleEffect(effect_id effect)
+{
+	FinishTools();
+	PushUndo();
+	// These do arithmetic on the colours, which is wrong on
+	// premultiplied pixels.
+	ImageIO::Unpremultiply(fImage);
+	ImageOps::Pixels pixels = Pixels();
+	switch (effect) {
+		case EFFECT_GRAY:
+			ImageOps::Gray(pixels);
+			break;
+		case EFFECT_NEGATIVE:
+			ImageOps::Negative(pixels);
+			break;
+		case EFFECT_BINARIZATION:
+			ImageOps::Binarize(pixels, 128);
+			break;
+		case EFFECT_GAMMA:
+			ImageOps::Gamma(pixels, 2.0);
+			break;
+		default:
+			break;
+	}
+	ImageIO::Premultiply(fImage);
+	SetModified(true);
+	Invalidate();
+}
+
+
+void
+CanvasView::ResizeImage(int32 width, int32 height)
+{
+	FinishTools();
+	if (width < 1 || height < 1)
+		return;
+	Bitmap* scaled = ImageIO::NewImage(width, height);
+	if (scaled == NULL)
+		return;
+	ImageOps::Scale(Pixels(), scaled->Pixels());
+	ReplaceImage(scaled, true);
+}
+
+
+void
+CanvasView::ResizeCanvas(int32 width, int32 height)
+{
+	FinishTools();
+	if (width < 1 || height < 1)
+		return;
+	Bitmap* canvas = ImageIO::NewImage(width, height);
+	if (canvas == NULL)
+		return;
+	ImageOps::Pixels from = Pixels();
+	ImageOps::Blit(from, 0, 0, from.width, from.height, canvas->Pixels(),
+		0, 0);
+	ReplaceImage(canvas, true);
+}
+
+
+void
+CanvasView::Rotate(bool clockwise)
+{
+	FinishTools();
+	Bitmap* rotated = ImageIO::NewImage(ImageHeight(), ImageWidth());
+	if (rotated == NULL)
+		return;
+	ImageOps::Rotate90(Pixels(), rotated->Pixels(), clockwise);
+	ReplaceImage(rotated, true);
+}
+
+
+// #pragma mark - Zoom
+
+
+void
+CanvasView::SetZoom(float zoom, Point keepAt)
+{
+	zoom = std::min(std::max(zoom, kMinZoom), kMaxZoom);
+	if (zoom == fZoom)
+		return;
+
+	// Keep the image point under keepAt (a view point) where it is on
+	// screen, or else the middle of the view.
+	Rect bounds = _VisibleRect();
+	if (bounds.IsValid()) {
+		if (keepAt.x < 0) {
+			keepAt = Point(bounds.left + bounds.Width() / 2,
+				bounds.top + bounds.Height() / 2);
+		}
+		Point imagePoint(keepAt.x / fZoom, keepAt.y / fZoom);
+		Point onScreen = keepAt - bounds.LeftTop();
+		fPendingScroll.x = std::max(0.0f,
+			floorf(imagePoint.x * zoom - onScreen.x));
+		fPendingScroll.y = std::max(0.0f,
+			floorf(imagePoint.y * zoom - onScreen.y));
+		fHasPendingScroll = true;
+	}
+
+	fZoom = zoom;
+	_UpdateWidgetSize();
+	Invalidate();
+	UpdateCursor();
+	NotifyChanged();
+}
+
+
+void
+CanvasView::ZoomIn(Point keepAt)
+{
+	SetZoom(fZoom * 2, keepAt);
+}
+
+
+void
+CanvasView::ZoomOut(Point keepAt)
+{
+	SetZoom(fZoom / 2, keepAt);
+}
+
+
+// #pragma mark - Coordinates
+
+
+Point
+CanvasView::ToImage(Point viewPoint) const
+{
+	return Point(floorf(viewPoint.x / fZoom), floorf(viewPoint.y / fZoom));
+}
+
+
+Rect
+CanvasView::ToView(Rect imageRect) const
+{
+	return Rect(imageRect.left * fZoom, imageRect.top * fZoom,
+		(imageRect.right + 1) * fZoom - 1, (imageRect.bottom + 1) * fZoom - 1);
+}
+
+
+Point
+CanvasView::ToView(Point imagePoint) const
+{
+	return Point(imagePoint.x * fZoom, imagePoint.y * fZoom);
+}
+
+
+bool
+CanvasView::PickColor(Point imagePoint, rgb_color& color) const
+{
+	ImageOps::Pixels pixels = Pixels();
+	int32 x = (int32)imagePoint.x;
+	int32 y = (int32)imagePoint.y;
+	if (!pixels.Contains(x, y))
+		return false;
+	uint32 pixel = pixels.At(x, y);
+	uint32 alpha = ImageOps::Alpha(pixel);
+	// The pixels are premultiplied.
+	uint32 divisor = alpha == 0 ? 255 : alpha;
+	color = make_color(std::min(255u, ImageOps::Red(pixel) * 255 / divisor),
+		std::min(255u, ImageOps::Green(pixel) * 255 / divisor),
+		std::min(255u, ImageOps::Blue(pixel) * 255 / divisor), alpha);
+	return true;
+}
+
+
+// #pragma mark - Called by the tools
+
+
+void
+CanvasView::Invalidate()
+{
+	if (fWidget != NULL)
+		gtk_widget_queue_draw(fWidget);
+}
+
+
+void
+CanvasView::InvalidateImage(Rect imageRect)
+{
+	if (fWidget == NULL)
+		return;
+	if (!imageRect.IsValid())
+		imageRect = ImageBounds();
+	Rect view = ToView(imageRect).InsetByCopy(-2, -2);
+	int x = (int)floorf(view.left);
+	int y = (int)floorf(view.top);
+	gtk_widget_queue_draw_area(fWidget, x, y, (int)ceilf(view.right) - x + 1,
+		(int)ceilf(view.bottom) - y + 1);
+}
+
+
+void
+CanvasView::NotifyChanged()
+{
+	if (OnChanged)
+		OnChanged();
+}
+
+
+void
+CanvasView::UpdateCursor()
+{
+	_SetCursorFor(fLastPointer);
+}
+
+
+// #pragma mark - Events
+
+
+void
+CanvasView::MouseDown(Point where, uint32 buttons)
+{
+	if (fWidget != NULL)
+		gtk_widget_grab_focus(fWidget);
+	fLastPointer = where;
+	fButtons = buttons;
+
+	if ((buttons & B_PRIMARY_MOUSE_BUTTON) != 0 && _InCanvasGrip(where)) {
+		FinishTools();
+		PushUndo();
+		fResizingCanvas = true;
+		fResizeOriginal = ImageIO::Copy(fImage);
+		return;
+	}
+
+	fActiveTool = _CurrentTool();
+	fActiveTool->MouseDown(ToImage(where), buttons);
+}
+
+
+void
+CanvasView::MouseMoved(Point where, bool buttonDown)
+{
+	fLastPointer = where;
+
+	if (fResizingCanvas) {
+		int32 width = std::max((int32)1, (int32)(where.x / fZoom));
+		int32 height = std::max((int32)1, (int32)(where.y / fZoom));
+		if (width != ImageWidth() || height != ImageHeight()) {
+			Bitmap* canvas = ImageIO::NewImage(width, height);
+			if (canvas != NULL) {
+				ImageOps::Pixels from = fResizeOriginal->Pixels();
+				ImageOps::Blit(from, 0, 0, from.width, from.height,
+					canvas->Pixels(), 0, 0);
+				ReplaceImage(canvas, false);
+			}
+		}
+		return;
+	}
+
+	Point point = ToImage(where);
+	if (fActiveTool != NULL) {
+		if (buttonDown)
+			fActiveTool->MouseMoved(point, fButtons);
+	} else
+		_CurrentTool()->MouseMoved(point, 0);
+
+	_SetCursorFor(fLastPointer);
+
+	if (!OnPointer)
+		return;
+	rgb_color color = make_color(0, 0, 0);
+	bool inside = point.x >= 0 && point.y >= 0 && point.x < ImageWidth()
+		&& point.y < ImageHeight();
+	bool hasColor = inside && gSettings->Tool() == TOOL_COLOR_PICKER
+		&& PickColor(point, color);
+	OnPointer(inside, point, hasColor, color);
+}
+
+
+void
+CanvasView::MouseExited()
+{
+	fLastPointer = Point(-1, -1);
+	if (OnPointer)
+		OnPointer(false, Point(), false, make_color(0, 0, 0));
+}
+
+
+void
+CanvasView::MouseUp(Point where)
+{
+	if (fResizingCanvas) {
+		fResizingCanvas = false;
+		delete fResizeOriginal;
+		fResizeOriginal = NULL;
+		UpdateCursor();
+		return;
+	}
+	if (fActiveTool != NULL) {
+		Tool* tool = fActiveTool;
+		fActiveTool = NULL;
+		tool->MouseUp(ToImage(where), fButtons);
+	}
+	fButtons = 0;
+}
+
+
+bool
+CanvasView::KeyDown(uint32 keyval)
+{
+	switch (keyval) {
+		case GDK_KEY_Delete:
+		case GDK_KEY_KP_Delete:
+		case GDK_KEY_BackSpace:
+			if (HasSelection()) {
+				DeleteSelection();
+				return true;
+			}
+			break;
+		case GDK_KEY_Escape:
+			FinishTools();
+			return true;
+	}
+	return false;
+}
+
+
+void
+CanvasView::_DrawCheckerboard(cairo_t* context, Rect rect)
+{
+	// Shows through where the image is transparent.
+	static cairo_surface_t* sSquares = NULL;
+	if (sSquares == NULL) {
+		sSquares = cairo_image_surface_create(CAIRO_FORMAT_RGB24, 16, 16);
+		cairo_t* squares = cairo_create(sSquares);
+		cairo_set_source_rgb(squares, 1, 1, 1);
+		cairo_paint(squares);
+		cairo_set_source_rgb(squares, 0.8, 0.8, 0.8);
+		cairo_rectangle(squares, 8, 0, 8, 8);
+		cairo_rectangle(squares, 0, 8, 8, 8);
+		cairo_fill(squares);
+		cairo_destroy(squares);
+	}
+	cairo_save(context);
+	cairo_set_source_surface(context, sSquares, 0, 0);
+	cairo_pattern_set_extend(cairo_get_source(context), CAIRO_EXTEND_REPEAT);
+	cairo_rectangle(context, rect.left, rect.top, rect.Width() + 1,
+		rect.Height() + 1);
+	cairo_fill(context);
+	cairo_restore(context);
+}
+
+
+void
+CanvasView::Draw(cairo_t* context)
+{
+	Rect imageRect = ToView(ImageBounds());
+
+	// The grey desk around the image.
+	cairo_set_source_rgb(context, 0.5, 0.5, 0.5);
+	cairo_paint(context);
+
+	_DrawCheckerboard(context, imageRect);
+
+	// cairo only draws what is inside the clip, so there is no need to
+	// work out the visible part.
+	cairo_save(context);
+	cairo_rectangle(context, imageRect.left, imageRect.top,
+		imageRect.Width() + 1, imageRect.Height() + 1);
+	cairo_clip(context);
+	cairo_scale(context, fZoom, fZoom);
+	cairo_set_source_surface(context, fImage->Surface(), 0, 0);
+	// Whole pixels, however far in the zoom is.
+	cairo_pattern_set_filter(cairo_get_source(context), CAIRO_FILTER_NEAREST);
+	cairo_paint(context);
+	cairo_restore(context);
+
+	Painter painter(context);
+
+	// The canvas grip.
+	painter.SetHighColor(0, 0, 0);
+	painter.FillRect(Rect(imageRect.right + 1, imageRect.bottom + 1,
+		imageRect.right + kGripSize, imageRect.bottom + kGripSize));
+
+	Tool* tool = _CurrentTool();
+	tool->DrawOverlay(&painter);
+	// The text tool's frame stays visible while its window is open.
+	if (tool != fTextTool)
+		fTextTool->DrawOverlay(&painter);
+}
+
+
+// #pragma mark - Private
+
+
+Tool*
+CanvasView::_CurrentTool() const
+{
+	tool_id tool = gSettings->Tool();
+	if (tool < 0 || tool >= TOOL_COUNT)
+		tool = TOOL_PEN;
+	return fTools[tool];
+}
+
+
+bool
+CanvasView::_InCanvasGrip(Point viewPoint) const
+{
+	Rect imageRect = ToView(ImageBounds());
+	return viewPoint.x > imageRect.right && viewPoint.y > imageRect.bottom
+		&& viewPoint.x <= imageRect.right + kGripSize + 1
+		&& viewPoint.y <= imageRect.bottom + kGripSize + 1;
+}
+
+
+Rect
+CanvasView::_VisibleRect() const
+{
+	GtkWidget* scroller = fWidget == NULL ? NULL
+		: gtk_widget_get_ancestor(fWidget, GTK_TYPE_SCROLLED_WINDOW);
+	if (scroller == NULL)
+		return Rect();
+	GtkAdjustment* horizontal = gtk_scrolled_window_get_hadjustment(
+		GTK_SCROLLED_WINDOW(scroller));
+	GtkAdjustment* vertical = gtk_scrolled_window_get_vadjustment(
+		GTK_SCROLLED_WINDOW(scroller));
+	float left = gtk_adjustment_get_value(horizontal);
+	float top = gtk_adjustment_get_value(vertical);
+	return Rect(left, top,
+		left + gtk_adjustment_get_page_size(horizontal) - 1,
+		top + gtk_adjustment_get_page_size(vertical) - 1);
+}
+
+
+void
+CanvasView::_UpdateWidgetSize()
+{
+	if (fWidget == NULL)
+		return;
+	gtk_widget_set_size_request(fWidget,
+		(int)ceilf(ImageWidth() * fZoom + kGripSize + 1),
+		(int)ceilf(ImageHeight() * fZoom + kGripSize + 1));
+}
+
+
+void
+CanvasView::_SetCursorFor(Point viewPoint)
+{
+	if (fWidget == NULL)
+		return;
+	GdkWindow* window = gtk_widget_get_window(fWidget);
+	if (window == NULL)
+		return;
+	if (fResizingCanvas || (viewPoint.x >= 0 && _InCanvasGrip(viewPoint))) {
+		gdk_window_set_cursor(window,
+			Cursors::System(Cursors::CURSOR_RESIZE));
+		return;
+	}
+	gdk_window_set_cursor(window, _CurrentTool()->Cursor(viewPoint));
+}
+
+
+void
+CanvasView::_ImageSizeChanged()
+{
+	_UpdateWidgetSize();
+	Invalidate();
+	NotifyChanged();
+}

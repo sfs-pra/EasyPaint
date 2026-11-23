@@ -1,0 +1,360 @@
+/*
+ * EasyPaint for GTK - host-side tests of the tools and the canvas, with no
+ * display: the canvas gets the mouse events a widget would send it.
+ */
+#include <stdio.h>
+
+#include "App.h"
+#include "Bitmap.h"
+#include "CanvasView.h"
+#include "ImageIO.h"
+#include "Settings.h"
+
+static int sFailures = 0;
+
+#define CHECK(condition) \
+	do { \
+		if (!(condition)) { \
+			fprintf(stderr, "%s:%d: CHECK(%s) failed\n", __FILE__, __LINE__, \
+				#condition); \
+			sFailures++; \
+		} \
+	} while (0)
+
+static const uint32 kWhite = 0xffffffff;
+static const uint32 kBlack = 0xff000000;
+static const uint32 kRed = 0xffff0000;
+static const uint32 kGreen = 0xff00ff00;
+
+
+// The application isn't linked into the tests; this is all of it the
+// tools use.
+namespace App {
+
+void
+SetTool(tool_id tool)
+{
+	gSettings->SetTool(tool);
+}
+
+void
+SetColor(int32 which, rgb_color color)
+{
+	gSettings->SetColor(which, color);
+}
+
+void
+SetPenSize(int32 size)
+{
+	gSettings->SetPenSize(size);
+}
+
+}	// namespace App
+
+
+static int
+Count(CanvasView& canvas, uint32 color)
+{
+	ImageOps::Pixels pixels = canvas.Pixels();
+	int count = 0;
+	for (int32 y = 0; y < pixels.height; y++) {
+		for (int32 x = 0; x < pixels.width; x++) {
+			if (pixels.At(x, y) == color)
+				count++;
+		}
+	}
+	return count;
+}
+
+
+// Press at one point, move to the other and let go there.
+static void
+Drag(CanvasView& canvas, Point from, Point to, uint32 buttons)
+{
+	canvas.MouseDown(from, buttons);
+	canvas.MouseMoved(to, true);
+	canvas.MouseUp(to);
+}
+
+
+static void
+Reset()
+{
+	delete gSettings;
+	gSettings = new Settings();
+}
+
+
+int
+main()
+{
+	{
+		// Pen: a click leaves a dot, a drag a line, and each is one undo
+		// step.
+		Reset();
+		CanvasView canvas(ImageIO::NewImage(40, 30));
+		gSettings->SetTool(TOOL_PEN);
+		Drag(canvas, Point(5, 5), Point(5, 5), B_PRIMARY_MOUSE_BUTTON);
+		CHECK(Count(canvas, kBlack) == 1);
+		CHECK(canvas.Pixels().At(5, 5) == kBlack);
+		Drag(canvas, Point(10, 10), Point(15, 10), B_PRIMARY_MOUSE_BUTTON);
+		CHECK(Count(canvas, kBlack) == 7);
+		CHECK(canvas.IsModified());
+		canvas.Undo();
+		CHECK(Count(canvas, kBlack) == 1);
+		canvas.Undo();
+		CHECK(Count(canvas, kBlack) == 0);
+		CHECK(!canvas.CanUndo() && canvas.CanRedo());
+		canvas.Redo();
+		canvas.Redo();
+		CHECK(Count(canvas, kBlack) == 7);
+
+		// The secondary button draws in the secondary colour.
+		gSettings->SetColor(1, make_color(255, 0, 0));
+		Drag(canvas, Point(10, 20), Point(15, 20), B_SECONDARY_MOUSE_BUTTON);
+		CHECK(Count(canvas, kRed) == 6);
+
+		// The eraser is a white pen.
+		gSettings->SetTool(TOOL_ERASER);
+		Drag(canvas, Point(10, 20), Point(15, 20), B_PRIMARY_MOUSE_BUTTON);
+		CHECK(Count(canvas, kRed) == 0);
+	}
+	{
+		// Line: only the last position of the drag stays.
+		Reset();
+		CanvasView canvas(ImageIO::NewImage(40, 30));
+		gSettings->SetTool(TOOL_LINE);
+		canvas.MouseDown(Point(2, 5), B_PRIMARY_MOUSE_BUTTON);
+		canvas.MouseMoved(Point(30, 25), true);
+		canvas.MouseMoved(Point(7, 5), true);
+		canvas.MouseUp(Point(7, 5));
+		CHECK(Count(canvas, kBlack) == 6);
+		CHECK(canvas.Pixels().At(2, 5) == kBlack);
+		CHECK(canvas.Pixels().At(7, 5) == kBlack);
+		CHECK(canvas.Pixels().At(20, 18) == kWhite);
+	}
+	{
+		// Rectangle: the primary button outlines, the secondary one also
+		// fills with the secondary colour. Then the fill tool.
+		Reset();
+		CanvasView canvas(ImageIO::NewImage(40, 30));
+		gSettings->SetTool(TOOL_RECTANGLE);
+		Drag(canvas, Point(3, 4), Point(12, 9), B_PRIMARY_MOUSE_BUTTON);
+		CHECK(Count(canvas, kBlack) == 28);
+		CHECK(canvas.Pixels().At(5, 6) == kWhite);
+
+		gSettings->SetColor(1, make_color(255, 0, 0));
+		Drag(canvas, Point(20, 4), Point(29, 9), B_SECONDARY_MOUSE_BUTTON);
+		CHECK(Count(canvas, kBlack) == 56);
+		CHECK(Count(canvas, kRed) == 32);
+
+		gSettings->SetTool(TOOL_FILL);
+		gSettings->SetColor(0, make_color(0, 255, 0));
+		Drag(canvas, Point(5, 6), Point(5, 6), B_PRIMARY_MOUSE_BUTTON);
+		CHECK(Count(canvas, kGreen) == 32);
+		CHECK(canvas.Pixels().At(0, 0) == kWhite);
+		// Filling with the colour that is already there is not an undo
+		// step.
+		int steps = 0;
+		Drag(canvas, Point(5, 6), Point(5, 6), B_PRIMARY_MOUSE_BUTTON);
+		while (canvas.CanUndo()) {
+			canvas.Undo();
+			steps++;
+		}
+		CHECK(steps == 3);
+		CHECK(Count(canvas, kWhite) == 40 * 30);
+	}
+	{
+		// Ellipse and curve leave hard edges: two colours, no more.
+		Reset();
+		CanvasView canvas(ImageIO::NewImage(60, 40));
+		gSettings->SetTool(TOOL_ELLIPSE);
+		gSettings->SetPenSize(3);
+		Drag(canvas, Point(5, 5), Point(40, 30), B_PRIMARY_MOUSE_BUTTON);
+		gSettings->SetTool(TOOL_CURVE);
+		Drag(canvas, Point(2, 35), Point(55, 3), B_PRIMARY_MOUSE_BUTTON);
+		Drag(canvas, Point(10, 2), Point(10, 2), B_PRIMARY_MOUSE_BUTTON);
+		Drag(canvas, Point(50, 38), Point(50, 38), B_PRIMARY_MOUSE_BUTTON);
+		int black = Count(canvas, kBlack);
+		CHECK(black > 100);
+		CHECK(black + Count(canvas, kWhite) == 60 * 40);
+		// The whole curve is one undo step.
+		canvas.Undo();
+		canvas.Undo();
+		CHECK(Count(canvas, kBlack) == 0);
+	}
+	{
+		// Spray: twelve dots or fewer per event, near the pointer.
+		Reset();
+		CanvasView canvas(ImageIO::NewImage(60, 40));
+		gSettings->SetTool(TOOL_SPRAY);
+		Drag(canvas, Point(30, 20), Point(30, 20), B_PRIMARY_MOUSE_BUTTON);
+		int black = Count(canvas, kBlack);
+		CHECK(black > 0 && black <= 24);
+	}
+	{
+		// The colour picker sets the colour and hands back to the tool
+		// that was in use.
+		Reset();
+		CanvasView canvas(ImageIO::NewImage(40, 30));
+		gSettings->SetTool(TOOL_LINE);
+		gSettings->SetColor(0, make_color(255, 0, 0));
+		Drag(canvas, Point(2, 5), Point(7, 5), B_PRIMARY_MOUSE_BUTTON);
+		gSettings->SetColor(0, make_color(0, 0, 0));
+		gSettings->SetTool(TOOL_COLOR_PICKER);
+		Drag(canvas, Point(4, 5), Point(4, 5), B_PRIMARY_MOUSE_BUTTON);
+		CHECK(gSettings->PrimaryColor() == make_color(255, 0, 0));
+		CHECK(gSettings->Tool() == TOOL_LINE);
+	}
+	{
+		// Selection: dragging a selected area moves its pixels and leaves
+		// a white hole; choosing another tool puts them down.
+		Reset();
+		CanvasView canvas(ImageIO::NewImage(40, 30));
+		gSettings->SetTool(TOOL_RECTANGLE);
+		gSettings->SetColor(1, make_color(255, 0, 0));
+		Drag(canvas, Point(2, 2), Point(7, 7), B_SECONDARY_MOUSE_BUTTON);
+		CHECK(Count(canvas, kRed) == 16);
+
+		gSettings->SetTool(TOOL_SELECTION);
+		canvas.ToolChanged();
+		Drag(canvas, Point(1, 1), Point(8, 8), B_PRIMARY_MOUSE_BUTTON);
+		CHECK(canvas.HasSelection());
+		Drag(canvas, Point(4, 4), Point(24, 14), B_PRIMARY_MOUSE_BUTTON);
+		// Lifted: the image has the hole, the pixels float above it.
+		CHECK(Count(canvas, kRed) == 0);
+		gSettings->SetTool(TOOL_PEN);
+		canvas.ToolChanged();
+		CHECK(!canvas.HasSelection());
+		CHECK(Count(canvas, kRed) == 16);
+		CHECK(canvas.Pixels().At(4, 4) == kWhite);
+		CHECK(canvas.Pixels().At(24, 14) == kRed);
+		CHECK(canvas.Pixels().At(22, 12) == kBlack);
+
+		// Select all and delete: a white image again.
+		gSettings->SetTool(TOOL_SELECTION);
+		canvas.ToolChanged();
+		canvas.SelectAll();
+		CHECK(canvas.KeyDown(0xffff));	// GDK_KEY_Delete
+		CHECK(Count(canvas, kWhite) == 40 * 30);
+	}
+	{
+		// Text: typed into the dragged-out box, cancelled without a
+		// trace.
+		Reset();
+		CanvasView canvas(ImageIO::NewImage(120, 60));
+		bool opened = false;
+		bool closed = false;
+		canvas.OnOpenTextWindow = [&](const char*) { opened = true; };
+		canvas.OnCloseTextWindow = [&]() { closed = true; };
+		gSettings->SetTool(TOOL_TEXT);
+		Drag(canvas, Point(10, 10), Point(100, 50), B_PRIMARY_MOUSE_BUTTON);
+		CHECK(opened);
+		canvas.SetText("hello");
+		CHECK(Count(canvas, kWhite) < 120 * 60);
+		canvas.TextDone(true);
+		CHECK(closed);
+		CHECK(Count(canvas, kWhite) == 120 * 60);
+		CHECK(!canvas.CanUndo());
+
+		Drag(canvas, Point(10, 10), Point(100, 50), B_PRIMARY_MOUSE_BUTTON);
+		canvas.SetText("hello");
+		canvas.TextDone(false);
+		CHECK(Count(canvas, kWhite) < 120 * 60);
+		canvas.Undo();
+		CHECK(Count(canvas, kWhite) == 120 * 60);
+	}
+	{
+		// Zoom: the tools still get whole image pixels.
+		Reset();
+		CanvasView canvas(ImageIO::NewImage(40, 30));
+		canvas.SetZoom(4);
+		CHECK(canvas.Zoom() == 4);
+		gSettings->SetTool(TOOL_PEN);
+		Drag(canvas, Point(21, 43), Point(21, 43), B_PRIMARY_MOUSE_BUTTON);
+		CHECK(Count(canvas, kBlack) == 1);
+		CHECK(canvas.Pixels().At(5, 10) == kBlack);
+		canvas.SetZoom(100);
+		CHECK(canvas.Zoom() == 16);
+		canvas.SetZoom(0.01f);
+		CHECK(canvas.Zoom() == 0.25f);
+	}
+	{
+		// The grip at the bottom right corner resizes the canvas; what
+		// was drawn stays where it was.
+		Reset();
+		CanvasView canvas(ImageIO::NewImage(40, 30));
+		gSettings->SetTool(TOOL_PEN);
+		Drag(canvas, Point(5, 5), Point(5, 5), B_PRIMARY_MOUSE_BUTTON);
+		Drag(canvas, Point(42, 32), Point(60, 50), B_PRIMARY_MOUSE_BUTTON);
+		CHECK(canvas.ImageWidth() == 60 && canvas.ImageHeight() == 50);
+		CHECK(canvas.Pixels().At(5, 5) == kBlack);
+		CHECK(canvas.Pixels().At(59, 49) == kWhite);
+		canvas.Undo();
+		CHECK(canvas.ImageWidth() == 40 && canvas.ImageHeight() == 30);
+
+		// Image menu
+		canvas.Rotate(true);
+		CHECK(canvas.ImageWidth() == 30 && canvas.ImageHeight() == 40);
+		CHECK(canvas.Pixels().At(24, 5) == kBlack);
+		canvas.ResizeImage(60, 80);
+		CHECK(Count(canvas, kBlack) == 4);
+		canvas.ResizeCanvas(10, 10);
+		CHECK(Count(canvas, kBlack) == 0);
+		canvas.Undo();
+		canvas.ApplySimpleEffect(EFFECT_NEGATIVE);
+		CHECK(Count(canvas, kWhite) == 4);
+		CHECK(Count(canvas, kBlack) == 60 * 80 - 4);
+	}
+	{
+		// Half-transparent pixels survive an effect and come back
+		// premultiplied.
+		Reset();
+		Bitmap* image = ImageIO::NewImage(2, 1, make_color(0, 0, 0, 0));
+		image->Pixels().At(0, 0) = 0x80800000;	// half-transparent red
+		CanvasView canvas(image);
+		canvas.ApplySimpleEffect(EFFECT_NEGATIVE);
+		// red 255 -> 0, green and blue 0 -> 255, then times 128 / 255
+		CHECK(canvas.Pixels().At(0, 0) == 0x80008080);
+		CHECK(canvas.Pixels().At(1, 0) == 0x00000000);
+		rgb_color color;
+		CHECK(canvas.PickColor(Point(0, 0), color));
+		CHECK(color.red == 0 && color.green == 255 && color.alpha == 128);
+	}
+	{
+		// Loading and saving, through a file.
+		Reset();
+		Bitmap* image = ImageIO::NewImage(8, 4);
+		image->Pixels().At(1, 2) = kRed;
+		image->Pixels().At(2, 2) = 0x80800000;
+		std::string error;
+		CHECK(ImageIO::Save(image, "obj/test-image.png", &error));
+		Bitmap* loaded = ImageIO::Load("obj/test-image.png");
+		CHECK(loaded != NULL);
+		if (loaded != NULL) {
+			CHECK(loaded->Width() == 8 && loaded->Height() == 4);
+			CHECK(loaded->Pixels().At(1, 2) == kRed);
+			CHECK(loaded->Pixels().At(2, 2) == 0x80800000);
+			CHECK(loaded->Pixels().At(0, 0) == kWhite);
+		}
+		delete loaded;
+		// A format without transparency gets the image on white.
+		CHECK(ImageIO::Save(image, "obj/test-image.bmp", &error));
+		loaded = ImageIO::Load("obj/test-image.bmp");
+		CHECK(loaded != NULL);
+		if (loaded != NULL) {
+			CHECK(loaded->Pixels().At(1, 2) == kRed);
+			CHECK(ImageOps::Alpha(loaded->Pixels().At(2, 2)) == 255);
+		}
+		delete loaded;
+		CHECK(ImageIO::Load("obj/no-such-file.png") == NULL);
+		CHECK(!ImageIO::Save(image, "obj/no-such-dir/x.png", &error));
+		CHECK(!error.empty());
+		delete image;
+	}
+
+	delete gSettings;
+	if (sFailures == 0)
+		printf("all tool tests passed\n");
+	return sFailures == 0 ? 0 : 1;
+}

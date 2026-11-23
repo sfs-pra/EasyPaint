@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The tool icons and pointers, read from ../icons and linked into the
+     program. Cursors::FromResource("cursor_fill") loads
+     /org/easypaint/icons/cursor_fill.png. -->
+<gresources>
+  <gresource prefix="/org/easypaint/icons">
+    <file>cursor_fill.png</file>
+    <file>cursor_loupe.png</file>
+    <file>cursor_pipette.png</file>
+    <file>cursor_spray.png</file>
+    <file>tool-cursor.png</file>
+    <file>tool-curve.png</file>
+    <file>tool-ellipse.png</file>
+    <file>tool-fill.png</file>
+    <file>tool-lastic.png</file>
+    <file>tool-line.png</file>
+    <file>tool-loupe.png</file>
+    <file>tool-pencil.png</file>
+    <file>tool-pipette.png</file>
+    <file>tool-rectangle.png</file>
+    <file>tool-spray.png</file>
+    <file>tool-text.png</file>
+  </gresource>
+</gresources>

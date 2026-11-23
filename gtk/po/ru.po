@@ -1,0 +1,304 @@
+# Russian translation of EasyPaint for GTK.
+# The strings are those of the Haiku version: this file was made from its
+# EasyPaint.ru.catkeys, one entry for each different English string.
+# Distributed under the terms of the MIT License.
+msgid ""
+msgstr ""
+"Project-Id-Version: easypaint-gtk 0.2.0\n"
+"PO-Revision-Date: 2026-11-23 00:00+0000\n"
+"Last-Translator: EasyPaint.ru.catkeys\n"
+"Language-Team: Russian\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "About EasyPaint"
+msgstr "О EasyPaint"
+
+msgid "About EasyPaint…"
+msgstr "О EasyPaint…"
+
+msgid "Apply"
+msgstr "Применить"
+
+msgid "Ask for the size of new images"
+msgstr "Запрашивать размер новых изображений"
+
+msgid "Binarization"
+msgstr "Бинаризация"
+
+#, c-format
+msgid "Can't open file \"%s\"."
+msgstr "Не удалось открыть файл \"%s\"."
+
+#, c-format
+msgid "Can't save \"%s\": %s"
+msgstr "Не удалось сохранить \"%s\": %s"
+
+msgid "Cancel"
+msgstr "Отмена"
+
+msgid "Canvas size"
+msgstr "Размер холста"
+
+msgid "Canvas size…"
+msgstr "Размер холста…"
+
+msgid "Click: primary colour\nRight-click: secondary colour"
+msgstr "Нажатие: основной цвет\nПравый щелчок: дополнительный цвет"
+
+msgid "Close"
+msgstr "Закрыть"
+
+msgid "Colour picker"
+msgstr "Пипетка"
+
+msgid "Copy"
+msgstr "Копировать"
+
+msgid "Curve"
+msgstr "Кривая"
+
+msgid "Custom effect"
+msgstr "Пользовательский эффект"
+
+msgid "Custom…"
+msgstr "Другое…"
+
+msgid "Cut"
+msgstr "Вырезать"
+
+msgid "Delete"
+msgstr "Удалить"
+
+msgid "Don't save"
+msgstr "Не сохранять"
+
+#, c-format
+msgid "EasyPaint %s\n\nA simple bitmap graphics editor.\n\nWritten in Qt by the EasyPaint team (2012): Nikita Grishko, Artem Stepanyuk, Denis Klimenko and Bahdan Siamionau.\nMoved to Qt 5 for Haiku by Michel Clasquin-Johnson.\nPorted to Haiku's own interface in 2026.\n\nhttps://github.com/Gr1N/EasyPaint\n\nDistributed under the MIT license."
+msgstr "EasyPaint %s\n\nПростой растровый графический редактор.\n\nНаписан на Qt командой EasyPaint (2012): Никита Гришко, Артём Степанюк, Денис Клименко и Бахдан Сиамёнов.\nПеренесён на Qt 5 для Haiku: Мишель Клакен-Джонсон.\nПортирован на собственный интерфейс Haiku в 2026 году.\n\nhttps://github.com/Gr1N/EasyPaint\n\nРаспространяется по лицензии MIT."
+
+msgid "EasyPaint: Open image"
+msgstr "EasyPaint: Открыть изображение"
+
+msgid "EasyPaint: Save image"
+msgstr "EasyPaint: Сохранить изображение"
+
+msgid "Edit"
+msgstr "Правка"
+
+msgid "Effects"
+msgstr "Эффекты"
+
+msgid "Ellipse"
+msgstr "Эллипс"
+
+msgid "Eraser"
+msgstr "Ластик"
+
+msgid "Error opening file"
+msgstr "Ошибка открытия файла"
+
+msgid "Error saving file"
+msgstr "Ошибка сохранения файла"
+
+msgid "Every (seconds):"
+msgstr "Каждые (секунд):"
+
+msgid "File"
+msgstr "Файл"
+
+msgid "Fill"
+msgstr "Заливка"
+
+msgid "Font:"
+msgstr "Шрифт:"
+
+msgid "Gamma"
+msgstr "Гамма"
+
+msgid "Gaussian blur"
+msgstr "Размытие по Гауссу"
+
+msgid "Gaussian blur…"
+msgstr "Размытие по Гауссу…"
+
+msgid "Gray"
+msgstr "Оттенки серого"
+
+msgid "Height:"
+msgstr "Высота:"
+
+msgid "Help"
+msgstr "Справка"
+
+msgid "Image"
+msgstr "Изображение"
+
+msgid "Image size"
+msgstr "Размер изображения"
+
+msgid "Image size…"
+msgstr "Размер изображения…"
+
+msgid "Intensity"
+msgstr "Интенсивность"
+
+msgid "Keep aspect ratio"
+msgstr "Сохранять пропорции"
+
+msgid "Line"
+msgstr "Линия"
+
+msgid "Magnifier"
+msgstr "Лупа"
+
+msgid "Negative"
+msgstr "Негатив"
+
+msgid "New image"
+msgstr "Новое изображение"
+
+msgid "New image size:"
+msgstr "Размер нового изображения:"
+
+msgid "New size:"
+msgstr "Новый размер:"
+
+msgid "New…"
+msgstr "Создать…"
+
+msgid "OK"
+msgstr "ОК"
+
+msgid "Open windows where the last one was closed"
+msgstr "Открывать новые окна на месте закрытого"
+
+msgid "Open…"
+msgstr "Открыть…"
+
+msgid "Original size:"
+msgstr "Исходный размер:"
+
+msgid "Page setup…"
+msgstr "Параметры страницы…"
+
+msgid "Paste"
+msgstr "Вставить"
+
+msgid "Pen"
+msgstr "Перо"
+
+msgid "Pen size"
+msgstr "Размер пера"
+
+msgid "Percent"
+msgstr "Проценты"
+
+msgid "Pixels"
+msgstr "Пиксели"
+
+msgid "Primary colour"
+msgstr "Основной цвет"
+
+msgid "Primary colour: click to change"
+msgstr "Основной цвет: нажмите для изменения"
+
+msgid "Print…"
+msgstr "Печать…"
+
+msgid "Quit"
+msgstr "Выход"
+
+msgid "Rectangle"
+msgstr "Прямоугольник"
+
+msgid "Redo"
+msgstr "Повторить"
+
+msgid "Rotate clockwise"
+msgstr "Повернуть по часовой стрелке"
+
+msgid "Rotate counter-clockwise"
+msgstr "Повернуть против часовой стрелки"
+
+msgid "Save"
+msgstr "Сохранить"
+
+msgid "Save as…"
+msgstr "Сохранить как…"
+
+msgid "Save automatically"
+msgstr "Сохранять автоматически"
+
+#, c-format
+msgid "Save changes to \"%s\" before closing?"
+msgstr "Сохранить изменения в \"%s\" перед закрытием?"
+
+msgid "Secondary colour"
+msgstr "Дополнительный цвет"
+
+msgid "Secondary colour: click to change"
+msgstr "Дополнительный цвет: нажмите для изменения"
+
+msgid "Select all"
+msgstr "Выделить всё"
+
+msgid "Selection"
+msgstr "Выделение"
+
+msgid "Settings"
+msgstr "Настройки"
+
+msgid "Settings…"
+msgstr "Настройки…"
+
+msgid "Sharpen"
+msgstr "Резкость"
+
+msgid "Sharpen…"
+msgstr "Резкость…"
+
+msgid "Size:"
+msgstr "Размер:"
+
+msgid "Spray"
+msgstr "Аэрограф"
+
+msgid "Text"
+msgstr "Текст"
+
+msgid "There isn't enough memory for an image that size."
+msgstr "Недостаточно памяти для изображения такого размера."
+
+msgid "Tools"
+msgstr "Инструменты"
+
+msgid "Undo"
+msgstr "Отменить"
+
+msgid "Undo steps:"
+msgstr "Число шагов отмены:"
+
+msgid "Untitled"
+msgstr "Без имени"
+
+msgid "Untitled image"
+msgstr "Изображение без имени"
+
+msgid "View"
+msgstr "Вид"
+
+msgid "Width:"
+msgstr "Ширина:"
+
+msgid "Windows"
+msgstr "Окна"
+
+msgid "Zoom in"
+msgstr "Увеличить"
+
+msgid "Zoom out"
+msgstr "Уменьшить"
