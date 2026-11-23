@@ -34,11 +34,15 @@ public:
 			CanvasView*			Canvas() const { return fCanvas; }
 			ToolBox*			ToolPanel() const { return fToolBox; }
 			PaletteBar*			Palette() const { return fPalette; }
+			const char*			Path() const { return fPath.c_str(); }
 
 			// Runs a menu item by its English label. Returns false if it
 			// doesn't exist or is disabled (used by tests/UiTest.cpp).
 			bool				ActivateMenu(const char* label);
 			bool				MenuItemActive(const char* label) const;
+			bool				MenuItemSensitive(const char* label) const;
+			bool				SaveTo(const char* path, bool quiet = false);
+			bool				RequestClose();
 
 			// The shared drawing state (tool, colours, pen size) changed.
 			void				UpdateState();

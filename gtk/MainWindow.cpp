@@ -13,6 +13,7 @@
 
 #include "App.h"
 #include "CanvasView.h"
+#include "ImageIO.h"
 #include "Settings.h"
 #include "ToolBox.h"
 
@@ -205,6 +206,10 @@ MainWindow::MainWindow(GtkApplication* application, Bitmap* image,
 	gtk_box_pack_start(GTK_BOX(rows), _BuildStatusBar(), FALSE, FALSE, 0);
 	gtk_container_add(GTK_CONTAINER(fWindow), rows);
 
+	g_signal_connect(fWindow, "delete-event", G_CALLBACK(
+		+[](GtkWidget*, GdkEvent*, gpointer self) -> gboolean {
+			return !((MainWindow*)self)->RequestClose();
+		}), this);
 	// The window is gone: so are we.
 	g_signal_connect(fWindow, "destroy", G_CALLBACK(
 		+[](GtkWidget*, gpointer self) {
@@ -254,6 +259,16 @@ MainWindow::MenuItemActive(const char* label) const
 		|| !GTK_IS_CHECK_MENU_ITEM(it->second))
 		return false;
 	return gtk_check_menu_item_get_active(GTK_CHECK_MENU_ITEM(it->second));
+}
+
+
+bool
+MainWindow::MenuItemSensitive(const char* label) const
+{
+	std::map<std::string, GtkWidget*>::const_iterator it
+		= fMenuItems.find(label);
+	return it != fMenuItems.end()
+		&& gtk_widget_get_sensitive(it->second);
 }
 
 
@@ -415,9 +430,9 @@ MainWindow::_BuildMenuBar()
 		this, fMenuItems, fAccelGroup);
 
 	const char* disabled[] = {
-		"New…", "Open…", "Save", "Save as…", "Page setup…", "Print…",
-		"Settings…", "Gaussian blur…", "Sharpen…", "Custom…",
-		"Image size…", "Canvas size…", "About EasyPaint…"
+		"Page setup…", "Print…", "Settings…", "Gaussian blur…",
+		"Sharpen…", "Custom…", "Image size…", "Canvas size…",
+		"About EasyPaint…"
 	};
 	for (const char* name : disabled)
 		_SetSensitive(name, false);
@@ -442,7 +457,7 @@ MainWindow::_Activate(const char* name)
 	else if (strcmp(name, "Print…") == 0)
 		_Print();
 	else if (strcmp(name, "Close") == 0)
-		gtk_window_close(GTK_WINDOW(fWindow));
+		RequestClose();
 	else if (strcmp(name, "Quit") == 0)
 		_Quit();
 	else if (strcmp(name, "Undo") == 0)
@@ -514,18 +529,126 @@ MainWindow::_New()
 void
 MainWindow::_Open()
 {
+	GtkFileChooserNative* dialog = gtk_file_chooser_native_new(
+		_("EasyPaint: Open image"), GTK_WINDOW(fWindow),
+		GTK_FILE_CHOOSER_ACTION_OPEN, NULL, NULL);
+	gtk_file_chooser_set_select_multiple(GTK_FILE_CHOOSER(dialog), TRUE);
+	GtkFileFilter* filter = gtk_file_filter_new();
+	gtk_file_filter_add_pixbuf_formats(filter);
+	gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(dialog), filter);
+
+	if (gtk_native_dialog_run(GTK_NATIVE_DIALOG(dialog))
+		== GTK_RESPONSE_ACCEPT) {
+		GSList* files = gtk_file_chooser_get_filenames(
+			GTK_FILE_CHOOSER(dialog));
+		for (GSList* link = files; link != NULL; link = link->next) {
+			App::OpenFile((const char*)link->data);
+			g_free(link->data);
+		}
+		g_slist_free(files);
+	}
+	g_object_unref(dialog);
 }
 
 
 void
 MainWindow::_Save()
 {
+	if (fPath.empty())
+		_SaveAs();
+	else
+		SaveTo(fPath.c_str());
 }
 
 
 void
 MainWindow::_SaveAs()
 {
+	GtkFileChooserNative* dialog = gtk_file_chooser_native_new(
+		_("EasyPaint: Save image"), GTK_WINDOW(fWindow),
+		GTK_FILE_CHOOSER_ACTION_SAVE, NULL, NULL);
+	gtk_file_chooser_set_do_overwrite_confirmation(
+		GTK_FILE_CHOOSER(dialog), TRUE);
+	gchar* name = fPath.empty()
+		? g_strconcat(_("Untitled image"), ".png", NULL)
+		: g_path_get_basename(fPath.c_str());
+	gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(dialog), name);
+	g_free(name);
+
+	if (gtk_native_dialog_run(GTK_NATIVE_DIALOG(dialog))
+		== GTK_RESPONSE_ACCEPT) {
+		gchar* path = gtk_file_chooser_get_filename(
+			GTK_FILE_CHOOSER(dialog));
+		if (path != NULL) {
+			SaveTo(path);
+			g_free(path);
+		}
+	}
+	g_object_unref(dialog);
+}
+
+
+bool
+MainWindow::SaveTo(const char* path, bool quiet)
+{
+	fCanvas->FinishTools();
+	std::string error;
+	if (!ImageIO::Save(fCanvas->Image(), path, &error)) {
+		if (!quiet) {
+			gchar* name = g_path_get_basename(path);
+			GtkWidget* alert = gtk_message_dialog_new(GTK_WINDOW(fWindow),
+				GTK_DIALOG_MODAL, GTK_MESSAGE_ERROR, GTK_BUTTONS_OK,
+				"%s", _("Error saving file"));
+			gtk_message_dialog_format_secondary_text(
+				GTK_MESSAGE_DIALOG(alert), _("Can't save \"%s\": %s"),
+				name, error.c_str());
+			g_free(name);
+			gtk_dialog_run(GTK_DIALOG(alert));
+			gtk_widget_destroy(alert);
+		}
+		return false;
+	}
+
+	fPath = path;
+	fCanvas->SetModified(false);
+	_UpdateTitle();
+	return true;
+}
+
+
+bool
+MainWindow::RequestClose()
+{
+	if (fCanvas->IsModified()) {
+		gchar* name = g_path_get_basename(fPath.empty()
+			? _("Untitled") : fPath.c_str());
+		GtkWidget* alert = gtk_message_dialog_new(GTK_WINDOW(fWindow),
+			GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE,
+			_("Save changes to \"%s\" before closing?"), name);
+		g_free(name);
+		gtk_dialog_add_button(GTK_DIALOG(alert), _("Cancel"),
+			GTK_RESPONSE_CANCEL);
+		gtk_dialog_add_button(GTK_DIALOG(alert), _("Don't save"),
+			GTK_RESPONSE_CLOSE);
+		gtk_dialog_add_button(GTK_DIALOG(alert), _("Save"),
+			GTK_RESPONSE_ACCEPT);
+		int response = gtk_dialog_run(GTK_DIALOG(alert));
+		gtk_widget_destroy(alert);
+
+		if (response == GTK_RESPONSE_CANCEL)
+			return false;
+		if (response == GTK_RESPONSE_ACCEPT) {
+			if (fPath.empty())
+				_SaveAs();
+			else if (!SaveTo(fPath.c_str()))
+				return false;
+			if (fCanvas->IsModified())
+				return false;
+		}
+	}
+
+	gtk_widget_destroy(fWindow);
+	return true;
 }
 
 
@@ -569,8 +692,10 @@ void
 MainWindow::_Quit()
 {
 	std::vector<MainWindow*> windows = App::Windows();
-	for (MainWindow* window : windows)
-		gtk_window_close(GTK_WINDOW(window->Window()));
+	for (MainWindow* window : windows) {
+		if (!window->RequestClose())
+			break;
+	}
 }
 
 

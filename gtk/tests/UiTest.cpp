@@ -11,6 +11,7 @@
 #include <gtk/gtk.h>
 
 #include <stdio.h>
+#include <string.h>
 
 #include "App.h"
 #include "CanvasView.h"
@@ -99,7 +100,10 @@ SelfTest()
 	CHECK(gSettings->Tool() == TOOL_LINE);
 	CHECK(window->ActivateMenu("400%"));
 	CHECK(canvas->Zoom() == 4);
-	CHECK(!window->ActivateMenu("Save"));
+	CHECK(window->MenuItemSensitive("New…"));
+	CHECK(window->MenuItemSensitive("Open…"));
+	CHECK(window->MenuItemSensitive("Save"));
+	CHECK(window->MenuItemSensitive("Save as…"));
 
 	// Tool box: buttons, menu radio items and the pen-size field stay in
 	// step with the shared drawing state.
@@ -126,6 +130,26 @@ SelfTest()
 	CHECK(canvas->Zoom() == 4);
 	canvas->SetZoom(1);
 	Pump();
+
+	// File saving and reopening, including a quiet failure.
+	CHECK(window->SaveTo("obj/ui-test.png"));
+	CHECK(!canvas->IsModified());
+	CHECK(strcmp(gtk_window_get_title(GTK_WINDOW(window->Window())),
+		"ui-test.png") == 0);
+	int savedWidth = canvas->ImageWidth();
+	int savedHeight = canvas->ImageHeight();
+	CHECK(!window->SaveTo("obj/нет-такого/x.png", true));
+	CHECK(App::OpenFile("obj/ui-test.png"));
+	Pump();
+	CHECK(App::Windows().size() == 2);
+	if (App::Windows().size() == 2) {
+		CanvasView* reopened = App::Windows()[1]->Canvas();
+		CHECK(reopened->ImageWidth() == savedWidth);
+		CHECK(reopened->ImageHeight() == savedHeight);
+		gtk_widget_destroy(App::Windows()[1]->Window());
+		Pump();
+		CHECK(App::Windows().size() == 1);
+	}
 
 	// A second window, as File > New would open, and its end.
 	App::NewImage(64, 48);
