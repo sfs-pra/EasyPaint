@@ -15,6 +15,7 @@
 #include "CanvasView.h"
 #include "ImageIO.h"
 #include "Settings.h"
+#include "SizeDialog.h"
 #include "ToolBox.h"
 
 
@@ -431,8 +432,7 @@ MainWindow::_BuildMenuBar()
 
 	const char* disabled[] = {
 		"Page setup…", "Print…", "Settings…", "Gaussian blur…",
-		"Sharpen…", "Custom…", "Image size…", "Canvas size…",
-		"About EasyPaint…"
+		"Sharpen…", "Custom…", "About EasyPaint…"
 	};
 	for (const char* name : disabled)
 		_SetSensitive(name, false);
@@ -522,7 +522,21 @@ MainWindow::_Activate(const char* name)
 void
 MainWindow::_New()
 {
-	App::NewImage(gSettings->BaseWidth(), gSettings->BaseHeight());
+	int32 width = gSettings->BaseWidth();
+	int32 height = gSettings->BaseHeight();
+	if (gSettings->AskCanvasSize()) {
+		ImageIO::ClipboardImageSize(width, height);
+		SizeDialog dialog(SIZE_NEW_IMAGE, width, height,
+			GTK_WINDOW(fWindow));
+		if (gtk_dialog_run(GTK_DIALOG(dialog.Widget())) != GTK_RESPONSE_OK) {
+			gtk_widget_destroy(dialog.Widget());
+			return;
+		}
+		width = dialog.Width();
+		height = dialog.Height();
+		gtk_widget_destroy(dialog.Widget());
+	}
+	App::NewImage(width, height);
 }
 
 
@@ -673,12 +687,24 @@ MainWindow::_Settings()
 void
 MainWindow::_ImageSize()
 {
+	fCanvas->FinishTools();
+	SizeDialog dialog(SIZE_IMAGE, fCanvas->ImageWidth(),
+		fCanvas->ImageHeight(), GTK_WINDOW(fWindow));
+	if (gtk_dialog_run(GTK_DIALOG(dialog.Widget())) == GTK_RESPONSE_OK)
+		fCanvas->ResizeImage(dialog.Width(), dialog.Height());
+	gtk_widget_destroy(dialog.Widget());
 }
 
 
 void
 MainWindow::_CanvasSize()
 {
+	fCanvas->FinishTools();
+	SizeDialog dialog(SIZE_CANVAS, fCanvas->ImageWidth(),
+		fCanvas->ImageHeight(), GTK_WINDOW(fWindow));
+	if (gtk_dialog_run(GTK_DIALOG(dialog.Widget())) == GTK_RESPONSE_OK)
+		fCanvas->ResizeCanvas(dialog.Width(), dialog.Height());
+	gtk_widget_destroy(dialog.Widget());
 }
 
 

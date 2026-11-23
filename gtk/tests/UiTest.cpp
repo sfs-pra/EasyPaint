@@ -17,6 +17,7 @@
 #include "CanvasView.h"
 #include "MainWindow.h"
 #include "Settings.h"
+#include "SizeDialog.h"
 #include "ToolBox.h"
 
 static int sFailures = 0;
@@ -104,6 +105,8 @@ SelfTest()
 	CHECK(window->MenuItemSensitive("Open…"));
 	CHECK(window->MenuItemSensitive("Save"));
 	CHECK(window->MenuItemSensitive("Save as…"));
+	CHECK(window->MenuItemSensitive("Image size…"));
+	CHECK(window->MenuItemSensitive("Canvas size…"));
 
 	// Tool box: buttons, menu radio items and the pen-size field stay in
 	// step with the shared drawing state.
@@ -150,6 +153,16 @@ SelfTest()
 		Pump();
 		CHECK(App::Windows().size() == 1);
 	}
+
+	// The size dialog, without Run(): the test drives its controls.
+	SizeDialog dialog(SIZE_CANVAS, 400, 300, GTK_WINDOW(window->Window()));
+	gtk_widget_show_all(dialog.Widget());
+	Pump();
+	dialog.SetKeepAspect(true);
+	dialog.SetWidth(200);
+	CHECK(dialog.Height() == 150);
+	gtk_widget_destroy(dialog.Widget());
+	Pump();
 
 	// A second window, as File > New would open, and its end.
 	App::NewImage(64, 48);

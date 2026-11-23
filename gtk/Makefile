@@ -29,7 +29,7 @@ CORE_SRCS := CanvasView.cpp Cursors.cpp ImageIO.cpp Painter.cpp \
              Settings.cpp Tools.cpp ImageOps.cpp
 # The windows. Add each new .cpp file here. Main.cpp is only main(), so the
 # interface test can link the rest with a main() of its own.
-UI_SRCS   := App.cpp MainWindow.cpp ToolBox.cpp
+UI_SRCS   := App.cpp MainWindow.cpp ToolBox.cpp SizeDialog.cpp
 
 ICONS     := $(wildcard ../icons/*.png)
 
@@ -75,16 +75,20 @@ po-check:
 	done
 	@echo "po-check: every string is translated"
 
-test: obj/PainterTest obj/ToolsTest
+test: obj/PainterTest obj/ToolsTest obj/SizeModelTest
 	$(MAKE) -C .. test
 	obj/PainterTest
 	obj/ToolsTest
+	obj/SizeModelTest
 
 obj/PainterTest: tests/PainterTest.cpp obj/Painter.o obj/ImageOps.o
 	$(CXX) $(CXXFLAGS) $^ -o $@ $(GTK_LIBS)
 
 obj/ToolsTest: tests/ToolsTest.cpp $(CORE_OBJS)
 	$(CXX) $(CXXFLAGS) $^ -o $@ $(GTK_LIBS)
+
+obj/SizeModelTest: tests/SizeModelTest.cpp
+	$(CXX) $(CXXFLAGS) $^ -o $@
 
 # Needs a display, which tests/smoke.sh provides.
 obj/UiTest: tests/UiTest.cpp $(CORE_OBJS) $(UI_OBJS) obj/resources.o
