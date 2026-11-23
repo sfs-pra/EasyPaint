@@ -16,6 +16,7 @@
 #include "EffectDialog.h"
 #include "ImageIO.h"
 #include "Settings.h"
+#include "SettingsDialog.h"
 #include "SizeDialog.h"
 #include "TextWindow.h"
 #include "ToolBox.h"
@@ -146,6 +147,7 @@ MainWindow::MainWindow(GtkApplication* application, Bitmap* image,
 	const char* path)
 	:
 	fTextWindow(NULL),
+	fAutoSaveSource(0),
 	fPath(path != NULL ? path : ""),
 	fTool(gSettings->Tool())
 {
@@ -238,6 +240,7 @@ MainWindow::MainWindow(GtkApplication* application, Bitmap* image,
 	_UpdateStatus();
 	_UpdateMenus();
 	UpdateState();
+	_StartAutoSave();
 	gtk_widget_show_all(fWindow);
 	if (!fHasPointerColor) {
 		gtk_widget_hide(fColorSwatch);
@@ -249,6 +252,8 @@ MainWindow::MainWindow(GtkApplication* application, Bitmap* image,
 
 MainWindow::~MainWindow()
 {
+	if (fAutoSaveSource != 0)
+		g_source_remove(fAutoSaveSource);
 	App::WindowClosed(this);
 	delete fTextWindow;
 	delete fPalette;
@@ -308,6 +313,39 @@ MainWindow::UpdateState()
 	}
 	fUpdating = false;
 	fToolBox->Update();
+}
+
+
+void
+MainWindow::SettingsChanged()
+{
+	if (fAutoSaveSource != 0) {
+		g_source_remove(fAutoSaveSource);
+		fAutoSaveSource = 0;
+	}
+	_StartAutoSave();
+}
+
+
+void
+MainWindow::_StartAutoSave()
+{
+	if (gSettings->AutoSave()) {
+		fAutoSaveSource = g_timeout_add_seconds(
+			gSettings->AutoSaveInterval(), _AutoSaveTimeout, this);
+	}
+}
+
+
+gboolean
+MainWindow::_AutoSaveTimeout(gpointer data)
+{
+	MainWindow* window = (MainWindow*)data;
+	if (gSettings->AutoSave() && !window->fPath.empty()
+		&& window->fCanvas->IsModified() && !window->fCanvas->IsBusy()) {
+		window->SaveTo(window->fPath.c_str(), true);
+	}
+	return TRUE;
 }
 
 
@@ -449,7 +487,7 @@ MainWindow::_BuildMenuBar()
 		this, fMenuItems, fAccelGroup);
 
 	const char* disabled[] = {
-		"Page setup…", "Print…", "Settings…", "About EasyPaint…"
+		"Page setup…", "Print…", "About EasyPaint…"
 	};
 	for (const char* name : disabled)
 		_SetSensitive(name, false);
@@ -683,6 +721,11 @@ MainWindow::RequestClose()
 		}
 	}
 
+	if (gSettings->RestoreWindowSize()) {
+		int width, height;
+		gtk_window_get_size(GTK_WINDOW(fWindow), &width, &height);
+		gSettings->SetWindowSize(width, height);
+	}
 	gtk_widget_destroy(fWindow);
 	return true;
 }
@@ -703,6 +746,10 @@ MainWindow::_Print()
 void
 MainWindow::_Settings()
 {
+	SettingsDialog dialog(GTK_WINDOW(fWindow));
+	if (gtk_dialog_run(GTK_DIALOG(dialog.Widget())) == GTK_RESPONSE_OK)
+		dialog.Accept();
+	gtk_widget_destroy(dialog.Widget());
 }
 
 

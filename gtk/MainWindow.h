@@ -50,6 +50,7 @@ public:
 
 			// The shared drawing state (tool, colours, pen size) changed.
 			void				UpdateState();
+			void				SettingsChanged();
 
 private:
 								MainWindow(const MainWindow&);
@@ -74,6 +75,8 @@ private:
 			void				_CanvasSize();
 			void				_OpenEffect(effect_id effect);
 			void				_SelectionMenu();
+			void				_StartAutoSave();
+	static	gboolean			_AutoSaveTimeout(gpointer data);
 			void				_About();
 			void				_Quit();
 
@@ -83,6 +86,7 @@ private:
 			ToolBox*			fToolBox;
 			PaletteBar*			fPalette;
 			TextWindow*			fTextWindow;
+			guint				fAutoSaveSource;
 
 			GtkAccelGroup*		fAccelGroup;
 			std::map<std::string, GtkWidget*> fMenuItems;

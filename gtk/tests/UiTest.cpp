@@ -18,6 +18,7 @@
 #include "EffectDialog.h"
 #include "MainWindow.h"
 #include "Settings.h"
+#include "SettingsDialog.h"
 #include "SizeDialog.h"
 #include "TextWindow.h"
 #include "ToolBox.h"
@@ -109,6 +110,7 @@ SelfTest()
 	CHECK(window->MenuItemSensitive("Save as…"));
 	CHECK(window->MenuItemSensitive("Image size…"));
 	CHECK(window->MenuItemSensitive("Canvas size…"));
+	CHECK(window->MenuItemSensitive("Settings…"));
 	CHECK(window->MenuItemSensitive("Gaussian blur…"));
 	CHECK(window->MenuItemSensitive("Sharpen…"));
 	CHECK(window->MenuItemSensitive("Custom…"));
@@ -230,6 +232,17 @@ SelfTest()
 		CHECK(App::Windows().size() == 1);
 	}
 	App::SetTool(TOOL_PEN);
+
+	// Settings are accepted by the dialog itself; the smoke script has
+	// given the test a private configuration directory.
+	SettingsDialog settings(GTK_WINDOW(window->Window()));
+	gtk_widget_show_all(settings.Widget());
+	Pump();
+	settings.SetHistoryDepth(12);
+	settings.Accept();
+	CHECK(gSettings->HistoryDepth() == 12);
+	gtk_widget_destroy(settings.Widget());
+	Pump();
 
 	// A second window, as File > New would open, and its end.
 	App::NewImage(64, 48);

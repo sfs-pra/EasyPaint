@@ -63,6 +63,14 @@ SetPenSize(int32 size)
 
 
 void
+SettingsChanged()
+{
+	for (MainWindow* window : sWindows)
+		window->SettingsChanged();
+}
+
+
+void
 NewImage(int32 width, int32 height)
 {
 	Bitmap* image = ImageIO::NewImage(width, height);

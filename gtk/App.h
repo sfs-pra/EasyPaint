@@ -23,6 +23,7 @@ namespace App {
 void	SetTool(tool_id tool);
 void	SetColor(int32 which, rgb_color color);
 void	SetPenSize(int32 size);
+void	SettingsChanged();
 
 // Each opens a window. OpenFile() shows an alert and returns false if the
 // file isn't an image.
