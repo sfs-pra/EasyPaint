@@ -75,6 +75,31 @@ SelfTest()
 	CHECK(canvas->CanUndo());
 	Pump();
 
+	// Menu: effects, undo, tools, zoom and items waiting for later stages.
+	App::SetPenSize(1);
+	App::SetColor(0, kBackgroundWhite);
+	canvas->MouseDown(Point(0, 0), B_PRIMARY_MOUSE_BUTTON);
+	canvas->MouseUp(Point(0, 0));
+	CHECK(window->ActivateMenu("Negative"));
+	Pump();
+	CHECK(canvas->Pixels().At(0, 0) == 0xff000000);
+	int width = canvas->ImageWidth();
+	int height = canvas->ImageHeight();
+	CHECK(window->ActivateMenu("Rotate clockwise"));
+	Pump();
+	CHECK(canvas->ImageWidth() == height);
+	CHECK(canvas->ImageHeight() == width);
+	CHECK(window->ActivateMenu("Undo"));
+	CHECK(window->ActivateMenu("Undo"));
+	Pump();
+	CHECK(canvas->ImageWidth() == width);
+	CHECK(canvas->ImageHeight() == height);
+	CHECK(window->ActivateMenu("Line"));
+	CHECK(gSettings->Tool() == TOOL_LINE);
+	CHECK(window->ActivateMenu("400%"));
+	CHECK(canvas->Zoom() == 4);
+	CHECK(!window->ActivateMenu("Save"));
+
 	// Zooming scrolls so that the point under the pointer stays put.
 	canvas->SetZoom(4, Point(100, 60));
 	Pump();
@@ -92,7 +117,8 @@ SelfTest()
 		CHECK(App::Windows().size() == 1);
 	}
 
-	canvas->Undo();
+	while (canvas->CanUndo())
+		canvas->Undo();
 	CHECK(!canvas->CanUndo());
 }
 

@@ -11,6 +11,7 @@
 
 #include <gtk/gtk.h>
 
+#include <map>
 #include <string>
 
 #include "Constants.h"
@@ -30,6 +31,10 @@ public:
 			GtkWidget*			Window() const { return fWindow; }
 			CanvasView*			Canvas() const { return fCanvas; }
 
+			// Runs a menu item by its English label. Returns false if it
+			// doesn't exist or is disabled (used by tests/UiTest.cpp).
+			bool				ActivateMenu(const char* label);
+
 			// The shared drawing state (tool, colours, pen size) changed.
 			void				UpdateState();
 
@@ -37,13 +42,34 @@ private:
 								MainWindow(const MainWindow&);
 			MainWindow&			operator=(const MainWindow&);
 
+			GtkWidget*			_BuildMenuBar();
 			GtkWidget*			_BuildStatusBar();
+			void				_Activate(const char* name);
+			void				_UpdateMenus();
+			void				_SetSensitive(const char* label, bool sensitive);
 			void				_UpdateTitle();
 			void				_UpdateStatus();
+
+			void				_New();
+			void				_Open();
+			void				_Save();
+			void				_SaveAs();
+			void				_PageSetup();
+			void				_Print();
+			void				_Settings();
+			void				_ImageSize();
+			void				_CanvasSize();
+			void				_About();
+			void				_Quit();
 
 			GtkWidget*			fWindow;
 			GtkWidget*			fScroller;
 			CanvasView*			fCanvas;
+
+			GtkAccelGroup*		fAccelGroup;
+			std::map<std::string, GtkWidget*> fMenuItems;
+			GtkWidget*			fToolItems[TOOL_COUNT];
+			bool				fUpdating;
 
 			GtkWidget*			fSizeLabel;
 			GtkWidget*			fPositionLabel;

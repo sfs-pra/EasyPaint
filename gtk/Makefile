@@ -67,7 +67,7 @@ obj/locale/%/LC_MESSAGES/$(NAME).mo: po/%.po
 # Every string marked with _() or N_() must be in every po file.
 po-check:
 	@mkdir -p obj
-	xgettext --from-code=UTF-8 --keyword=_ --keyword=N_ --omit-header \
+	xgettext --from-code=UTF-8 --keyword=_ --keyword=N_ \
 		-o obj/$(NAME).pot $(wildcard *.cpp)
 	@for language in $(LINGUAS); do \
 		msgcmp po/$$language.po obj/$(NAME).pot 2> obj/po-check.log \

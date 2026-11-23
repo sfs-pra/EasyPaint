@@ -7,9 +7,108 @@
 
 #include <glib/gi18n.h>
 
+#include <string.h>
+
+#include <vector>
+
 #include "App.h"
 #include "CanvasView.h"
 #include "Settings.h"
+
+
+static const char* kToolLabels[TOOL_COUNT] = {
+	N_("Selection"),
+	N_("Eraser"),
+	N_("Colour picker"),
+	N_("Magnifier"),
+	N_("Pen"),
+	N_("Line"),
+	N_("Spray"),
+	N_("Fill"),
+	N_("Rectangle"),
+	N_("Ellipse"),
+	N_("Curve"),
+	N_("Text")
+};
+
+static const struct {
+	const char*	label;
+	effect_id	effect;
+} kEffects[] = {
+	{ N_("Gray"), EFFECT_GRAY },
+	{ N_("Negative"), EFFECT_NEGATIVE },
+	{ N_("Binarization"), EFFECT_BINARIZATION },
+	{ N_("Gaussian blur…"), EFFECT_GAUSSIAN_BLUR },
+	{ N_("Gamma"), EFFECT_GAMMA },
+	{ N_("Sharpen…"), EFFECT_SHARPEN },
+	{ N_("Custom…"), EFFECT_CUSTOM }
+};
+
+static const struct {
+	const char*	label;
+	float		zoom;
+} kZooms[] = {
+	{ "25%", 0.25f },
+	{ "50%", 0.5f },
+	{ "100%", 1.0f },
+	{ "200%", 2.0f },
+	{ "400%", 4.0f },
+	{ "800%", 8.0f },
+	{ "1600%", 16.0f }
+};
+
+
+namespace {
+
+GtkWidget*
+AddItem(GtkWidget* menu, const char* label, const char* name,
+	GCallback callback, gpointer data,
+	std::map<std::string, GtkWidget*>& items, GtkAccelGroup* group,
+	guint accelKey = 0, GdkModifierType mods = (GdkModifierType)0)
+{
+	GtkWidget* item = gtk_menu_item_new_with_label(label);
+	g_object_set_data(G_OBJECT(item), "menu-name", (gpointer)name);
+	g_signal_connect(item, "activate", callback, data);
+	if (group != NULL && accelKey != 0) {
+		gtk_widget_add_accelerator(item, "activate", group, accelKey,
+			mods, GTK_ACCEL_VISIBLE);
+	}
+	gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+	items[name] = item;
+	return item;
+}
+
+
+GtkWidget*
+AddToolItem(GtkWidget* menu, const char* label, const char* name, int tool,
+	GSList** group, GCallback callback, gpointer data,
+	std::map<std::string, GtkWidget*>& items, GtkAccelGroup* accelGroup)
+{
+	GtkWidget* item = gtk_radio_menu_item_new_with_label(*group, label);
+	*group = gtk_radio_menu_item_get_group(GTK_RADIO_MENU_ITEM(item));
+	g_object_set_data(G_OBJECT(item), "menu-name", (gpointer)name);
+	g_object_set_data(G_OBJECT(item), "tool-id", GINT_TO_POINTER(tool));
+	g_signal_connect(item, "toggled", callback, data);
+
+	guint key = tool < 9 ? GDK_KEY_1 + tool : tool == 9 ? GDK_KEY_0 : 0;
+	if (key != 0) {
+		gtk_widget_add_accelerator(item, "activate", accelGroup, key,
+			GDK_CONTROL_MASK, GTK_ACCEL_VISIBLE);
+	}
+	gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+	items[name] = item;
+	return item;
+}
+
+
+void
+AddSeparator(GtkWidget* menu)
+{
+	gtk_menu_shell_append(GTK_MENU_SHELL(menu),
+		gtk_separator_menu_item_new());
+}
+
+}	// anonymous namespace
 
 
 MainWindow::MainWindow(GtkApplication* application, Bitmap* image,
@@ -18,14 +117,18 @@ MainWindow::MainWindow(GtkApplication* application, Bitmap* image,
 	fPath(path != NULL ? path : ""),
 	fTool(gSettings->Tool())
 {
+	fUpdating = false;
 	fWindow = gtk_application_window_new(application);
 	gtk_window_set_default_size(GTK_WINDOW(fWindow),
 		gSettings->WindowWidth(), gSettings->WindowHeight());
+	fAccelGroup = gtk_accel_group_new();
+	gtk_window_add_accel_group(GTK_WINDOW(fWindow), fAccelGroup);
 
 	fCanvas = new CanvasView(image);
 	fCanvas->OnChanged = [this]() {
 		_UpdateTitle();
 		_UpdateStatus();
+		_UpdateMenus();
 	};
 	fCanvas->OnPointer = [this](bool inside, Point where, bool, rgb_color) {
 		gchar* text = inside
@@ -35,11 +138,12 @@ MainWindow::MainWindow(GtkApplication* application, Bitmap* image,
 		g_free(text);
 	};
 
+	GtkWidget* rows = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+	gtk_box_pack_start(GTK_BOX(rows), _BuildMenuBar(), FALSE, FALSE, 0);
+
 	fScroller = gtk_scrolled_window_new(NULL, NULL);
 	gtk_widget_set_size_request(fScroller, 200, 150);
 	gtk_container_add(GTK_CONTAINER(fScroller), fCanvas->Widget());
-
-	GtkWidget* rows = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 	gtk_box_pack_start(GTK_BOX(rows), fScroller, TRUE, TRUE, 0);
 	gtk_box_pack_start(GTK_BOX(rows), _BuildStatusBar(), FALSE, FALSE, 0);
 	gtk_container_add(GTK_CONTAINER(fWindow), rows);
@@ -52,6 +156,8 @@ MainWindow::MainWindow(GtkApplication* application, Bitmap* image,
 
 	_UpdateTitle();
 	_UpdateStatus();
+	_UpdateMenus();
+	UpdateState();
 	gtk_widget_show_all(fWindow);
 	gtk_widget_grab_focus(fCanvas->Widget());
 }
@@ -64,6 +170,18 @@ MainWindow::~MainWindow()
 }
 
 
+bool
+MainWindow::ActivateMenu(const char* label)
+{
+	std::map<std::string, GtkWidget*>::iterator it = fMenuItems.find(label);
+	if (it == fMenuItems.end()
+		|| !gtk_widget_get_sensitive(it->second))
+		return false;
+	gtk_menu_item_activate(GTK_MENU_ITEM(it->second));
+	return true;
+}
+
+
 void
 MainWindow::UpdateState()
 {
@@ -73,6 +191,330 @@ MainWindow::UpdateState()
 		fCanvas->ToolChanged();
 	} else
 		fCanvas->UpdateCursor();
+
+	fUpdating = true;
+	for (int i = 0; i < TOOL_COUNT; i++) {
+		gtk_check_menu_item_set_active(
+			GTK_CHECK_MENU_ITEM(fToolItems[i]), i == tool);
+	}
+	fUpdating = false;
+}
+
+
+GtkWidget*
+MainWindow::_BuildMenuBar()
+{
+	GCallback activate = G_CALLBACK(+[](GtkMenuItem* item, gpointer self) {
+		const char* name = (const char*)g_object_get_data(
+			G_OBJECT(item), "menu-name");
+		if (name != NULL)
+			((MainWindow*)self)->_Activate(name);
+	});
+	GCallback toolToggled = G_CALLBACK(+[](GtkMenuItem* item, gpointer self) {
+		MainWindow* window = (MainWindow*)self;
+		if (window->fUpdating
+			|| !gtk_check_menu_item_get_active(GTK_CHECK_MENU_ITEM(item)))
+			return;
+		int tool = GPOINTER_TO_INT(g_object_get_data(
+			G_OBJECT(item), "tool-id"));
+		App::SetTool((tool_id)tool);
+	});
+
+	GtkWidget* bar = gtk_menu_bar_new();
+
+	GtkWidget* menu = gtk_menu_new();
+	GtkWidget* item = gtk_menu_item_new_with_label(_("File"));
+	gtk_menu_item_set_submenu(GTK_MENU_ITEM(item), menu);
+	gtk_menu_shell_append(GTK_MENU_SHELL(bar), item);
+
+	AddItem(menu, _("New…"), "New…", activate, this, fMenuItems,
+		fAccelGroup, GDK_KEY_n, GDK_CONTROL_MASK);
+	AddItem(menu, _("Open…"), "Open…", activate, this, fMenuItems,
+		fAccelGroup, GDK_KEY_o, GDK_CONTROL_MASK);
+	AddSeparator(menu);
+	AddItem(menu, _("Save"), "Save", activate, this, fMenuItems,
+		fAccelGroup, GDK_KEY_s, GDK_CONTROL_MASK);
+	AddItem(menu, _("Save as…"), "Save as…", activate, this, fMenuItems,
+		fAccelGroup, GDK_KEY_s,
+		(GdkModifierType)(GDK_CONTROL_MASK | GDK_SHIFT_MASK));
+	AddSeparator(menu);
+	AddItem(menu, _("Page setup…"), "Page setup…", activate, this,
+		fMenuItems, fAccelGroup);
+	AddItem(menu, _("Print…"), "Print…", activate, this, fMenuItems,
+		fAccelGroup, GDK_KEY_p, GDK_CONTROL_MASK);
+	AddSeparator(menu);
+	AddItem(menu, _("Close"), "Close", activate, this, fMenuItems,
+		fAccelGroup, GDK_KEY_w, GDK_CONTROL_MASK);
+	AddItem(menu, _("Quit"), "Quit", activate, this, fMenuItems,
+		fAccelGroup, GDK_KEY_q, GDK_CONTROL_MASK);
+
+	menu = gtk_menu_new();
+	item = gtk_menu_item_new_with_label(_("Edit"));
+	gtk_menu_item_set_submenu(GTK_MENU_ITEM(item), menu);
+	gtk_menu_shell_append(GTK_MENU_SHELL(bar), item);
+
+	AddItem(menu, _("Undo"), "Undo", activate, this, fMenuItems,
+		fAccelGroup, GDK_KEY_z, GDK_CONTROL_MASK);
+	AddItem(menu, _("Redo"), "Redo", activate, this, fMenuItems,
+		fAccelGroup, GDK_KEY_z,
+		(GdkModifierType)(GDK_CONTROL_MASK | GDK_SHIFT_MASK));
+	AddSeparator(menu);
+	AddItem(menu, _("Cut"), "Cut", activate, this, fMenuItems,
+		fAccelGroup, GDK_KEY_x, GDK_CONTROL_MASK);
+	AddItem(menu, _("Copy"), "Copy", activate, this, fMenuItems,
+		fAccelGroup, GDK_KEY_c, GDK_CONTROL_MASK);
+	AddItem(menu, _("Paste"), "Paste", activate, this, fMenuItems,
+		fAccelGroup, GDK_KEY_v, GDK_CONTROL_MASK);
+	AddItem(menu, _("Delete"), "Delete", activate, this, fMenuItems,
+		fAccelGroup);
+	AddItem(menu, _("Select all"), "Select all", activate, this,
+		fMenuItems, fAccelGroup, GDK_KEY_a, GDK_CONTROL_MASK);
+	AddSeparator(menu);
+	AddItem(menu, _("Settings…"), "Settings…", activate, this, fMenuItems,
+		fAccelGroup, GDK_KEY_comma, GDK_CONTROL_MASK);
+
+	menu = gtk_menu_new();
+	item = gtk_menu_item_new_with_label(_("Tools"));
+	gtk_menu_item_set_submenu(GTK_MENU_ITEM(item), menu);
+	gtk_menu_shell_append(GTK_MENU_SHELL(bar), item);
+
+	GSList* group = NULL;
+	for (int i = 0; i < TOOL_COUNT; i++) {
+		fToolItems[i] = AddToolItem(menu, _(kToolLabels[i]), kToolLabels[i],
+			i, &group, toolToggled, this, fMenuItems, fAccelGroup);
+	}
+
+	menu = gtk_menu_new();
+	item = gtk_menu_item_new_with_label(_("Effects"));
+	gtk_menu_item_set_submenu(GTK_MENU_ITEM(item), menu);
+	gtk_menu_shell_append(GTK_MENU_SHELL(bar), item);
+
+	for (const auto& effect : kEffects) {
+		AddItem(menu, _(effect.label), effect.label, activate, this,
+			fMenuItems, fAccelGroup);
+	}
+
+	menu = gtk_menu_new();
+	item = gtk_menu_item_new_with_label(_("Image"));
+	gtk_menu_item_set_submenu(GTK_MENU_ITEM(item), menu);
+	gtk_menu_shell_append(GTK_MENU_SHELL(bar), item);
+
+	AddItem(menu, _("Image size…"), "Image size…", activate, this,
+		fMenuItems, fAccelGroup);
+	AddItem(menu, _("Canvas size…"), "Canvas size…", activate, this,
+		fMenuItems, fAccelGroup);
+	AddSeparator(menu);
+	AddItem(menu, _("Rotate clockwise"), "Rotate clockwise", activate,
+		this, fMenuItems, fAccelGroup, GDK_KEY_r, GDK_CONTROL_MASK);
+	AddItem(menu, _("Rotate counter-clockwise"),
+		"Rotate counter-clockwise", activate, this, fMenuItems, fAccelGroup,
+		GDK_KEY_r, (GdkModifierType)(GDK_CONTROL_MASK | GDK_SHIFT_MASK));
+
+	menu = gtk_menu_new();
+	item = gtk_menu_item_new_with_label(_("View"));
+	gtk_menu_item_set_submenu(GTK_MENU_ITEM(item), menu);
+	gtk_menu_shell_append(GTK_MENU_SHELL(bar), item);
+
+	GtkWidget* zoomIn = AddItem(menu, _("Zoom in"), "Zoom in", activate,
+		this, fMenuItems, fAccelGroup, GDK_KEY_plus, GDK_CONTROL_MASK);
+	gtk_widget_add_accelerator(zoomIn, "activate", fAccelGroup,
+		GDK_KEY_equal, GDK_CONTROL_MASK, GTK_ACCEL_VISIBLE);
+	gtk_widget_add_accelerator(zoomIn, "activate", fAccelGroup,
+		GDK_KEY_KP_Add, GDK_CONTROL_MASK, GTK_ACCEL_VISIBLE);
+	GtkWidget* zoomOut = AddItem(menu, _("Zoom out"), "Zoom out", activate,
+		this, fMenuItems, fAccelGroup, GDK_KEY_minus, GDK_CONTROL_MASK);
+	gtk_widget_add_accelerator(zoomOut, "activate", fAccelGroup,
+		GDK_KEY_KP_Subtract, GDK_CONTROL_MASK, GTK_ACCEL_VISIBLE);
+	AddSeparator(menu);
+	for (const auto& zoom : kZooms) {
+		AddItem(menu, zoom.label, zoom.label, activate, this, fMenuItems,
+			fAccelGroup);
+	}
+
+	menu = gtk_menu_new();
+	item = gtk_menu_item_new_with_label(_("Help"));
+	gtk_menu_item_set_submenu(GTK_MENU_ITEM(item), menu);
+	gtk_menu_shell_append(GTK_MENU_SHELL(bar), item);
+	AddItem(menu, _("About EasyPaint…"), "About EasyPaint…", activate,
+		this, fMenuItems, fAccelGroup);
+
+	const char* disabled[] = {
+		"New…", "Open…", "Save", "Save as…", "Page setup…", "Print…",
+		"Settings…", "Gaussian blur…", "Sharpen…", "Custom…",
+		"Image size…", "Canvas size…", "About EasyPaint…"
+	};
+	for (const char* name : disabled)
+		_SetSensitive(name, false);
+
+	return bar;
+}
+
+
+void
+MainWindow::_Activate(const char* name)
+{
+	if (strcmp(name, "New…") == 0)
+		_New();
+	else if (strcmp(name, "Open…") == 0)
+		_Open();
+	else if (strcmp(name, "Save") == 0)
+		_Save();
+	else if (strcmp(name, "Save as…") == 0)
+		_SaveAs();
+	else if (strcmp(name, "Page setup…") == 0)
+		_PageSetup();
+	else if (strcmp(name, "Print…") == 0)
+		_Print();
+	else if (strcmp(name, "Close") == 0)
+		gtk_window_close(GTK_WINDOW(fWindow));
+	else if (strcmp(name, "Quit") == 0)
+		_Quit();
+	else if (strcmp(name, "Undo") == 0)
+		fCanvas->Undo();
+	else if (strcmp(name, "Redo") == 0)
+		fCanvas->Redo();
+	else if (strcmp(name, "Cut") == 0)
+		fCanvas->Cut();
+	else if (strcmp(name, "Copy") == 0)
+		fCanvas->Copy();
+	else if (strcmp(name, "Paste") == 0) {
+		App::SetTool(TOOL_SELECTION);
+		fCanvas->Paste();
+	} else if (strcmp(name, "Delete") == 0)
+		fCanvas->DeleteSelection();
+	else if (strcmp(name, "Select all") == 0) {
+		App::SetTool(TOOL_SELECTION);
+		fCanvas->SelectAll();
+	} else if (strcmp(name, "Settings…") == 0)
+		_Settings();
+	else if (strcmp(name, "Image size…") == 0)
+		_ImageSize();
+	else if (strcmp(name, "Canvas size…") == 0)
+		_CanvasSize();
+	else if (strcmp(name, "Rotate clockwise") == 0)
+		fCanvas->Rotate(true);
+	else if (strcmp(name, "Rotate counter-clockwise") == 0)
+		fCanvas->Rotate(false);
+	else if (strcmp(name, "Zoom in") == 0)
+		fCanvas->ZoomIn();
+	else if (strcmp(name, "Zoom out") == 0)
+		fCanvas->ZoomOut();
+	else if (strcmp(name, "About EasyPaint…") == 0)
+		_About();
+	else {
+		for (int i = 0; i < TOOL_COUNT; i++) {
+			if (strcmp(name, kToolLabels[i]) == 0) {
+				App::SetTool((tool_id)i);
+				return;
+			}
+		}
+		for (const auto& effect : kEffects) {
+			if (strcmp(name, effect.label) == 0) {
+				if (effect.effect == EFFECT_GAUSSIAN_BLUR
+					|| effect.effect == EFFECT_SHARPEN
+					|| effect.effect == EFFECT_CUSTOM)
+					return;
+				fCanvas->ApplySimpleEffect(effect.effect);
+				return;
+			}
+		}
+		for (const auto& zoom : kZooms) {
+			if (strcmp(name, zoom.label) == 0) {
+				fCanvas->SetZoom(zoom.zoom);
+				return;
+			}
+		}
+	}
+}
+
+
+void
+MainWindow::_New()
+{
+	App::NewImage(gSettings->BaseWidth(), gSettings->BaseHeight());
+}
+
+
+void
+MainWindow::_Open()
+{
+}
+
+
+void
+MainWindow::_Save()
+{
+}
+
+
+void
+MainWindow::_SaveAs()
+{
+}
+
+
+void
+MainWindow::_PageSetup()
+{
+}
+
+
+void
+MainWindow::_Print()
+{
+}
+
+
+void
+MainWindow::_Settings()
+{
+}
+
+
+void
+MainWindow::_ImageSize()
+{
+}
+
+
+void
+MainWindow::_CanvasSize()
+{
+}
+
+
+void
+MainWindow::_About()
+{
+}
+
+
+void
+MainWindow::_Quit()
+{
+	std::vector<MainWindow*> windows = App::Windows();
+	for (MainWindow* window : windows)
+		gtk_window_close(GTK_WINDOW(window->Window()));
+}
+
+
+void
+MainWindow::_SetSensitive(const char* label, bool sensitive)
+{
+	std::map<std::string, GtkWidget*>::iterator it = fMenuItems.find(label);
+	if (it != fMenuItems.end())
+		gtk_widget_set_sensitive(it->second, sensitive);
+}
+
+
+void
+MainWindow::_UpdateMenus()
+{
+	_SetSensitive("Undo", fCanvas->CanUndo());
+	_SetSensitive("Redo", fCanvas->CanRedo());
+	_SetSensitive("Cut", fCanvas->HasSelection());
+	_SetSensitive("Copy", fCanvas->HasSelection());
+	_SetSensitive("Delete", fCanvas->HasSelection());
 }
 
 
