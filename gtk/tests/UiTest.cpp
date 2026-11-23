@@ -15,6 +15,7 @@
 
 #include "App.h"
 #include "CanvasView.h"
+#include "EffectDialog.h"
 #include "MainWindow.h"
 #include "Settings.h"
 #include "SizeDialog.h"
@@ -107,6 +108,9 @@ SelfTest()
 	CHECK(window->MenuItemSensitive("Save as…"));
 	CHECK(window->MenuItemSensitive("Image size…"));
 	CHECK(window->MenuItemSensitive("Canvas size…"));
+	CHECK(window->MenuItemSensitive("Gaussian blur…"));
+	CHECK(window->MenuItemSensitive("Sharpen…"));
+	CHECK(window->MenuItemSensitive("Custom…"));
 
 	// Tool box: buttons, menu radio items and the pen-size field stay in
 	// step with the shared drawing state.
@@ -162,6 +166,24 @@ SelfTest()
 	dialog.SetWidth(200);
 	CHECK(dialog.Height() == 150);
 	gtk_widget_destroy(dialog.Widget());
+	Pump();
+
+	// The effect dialog is modeless to the test: Apply updates its own
+	// working copy, and TakeResult hands it to the caller.
+	EffectDialog effects(EFFECT_GAUSSIAN_BLUR, canvas->Image(),
+		GTK_WINDOW(window->Window()));
+	gtk_widget_show_all(effects.Widget());
+	Pump();
+	effects.Apply();
+	Pump();
+	Bitmap* result = effects.TakeResult();
+	CHECK(result != NULL);
+	if (result != NULL) {
+		CHECK(result->Width() == canvas->ImageWidth());
+		CHECK(result->Height() == canvas->ImageHeight());
+		delete result;
+	}
+	gtk_widget_destroy(effects.Widget());
 	Pump();
 
 	// A second window, as File > New would open, and its end.

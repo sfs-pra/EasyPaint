@@ -7,6 +7,7 @@
 #include "App.h"
 #include "Bitmap.h"
 #include "CanvasView.h"
+#include "Effects.h"
 #include "ImageIO.h"
 #include "Settings.h"
 
@@ -350,6 +351,38 @@ main()
 		CHECK(ImageIO::Load("obj/no-such-file.png") == NULL);
 		CHECK(!ImageIO::Save(image, "obj/no-such-dir/x.png", &error));
 		CHECK(!error.empty());
+		delete image;
+	}
+
+	{
+		// Convolution effects, including the neutral custom kernel.
+		Bitmap* image = ImageIO::NewImage(8, 8);
+		const double identity[9] = {
+			0, 0, 0,
+			0, 1, 0,
+			0, 0, 0
+		};
+		Bitmap* result = Effects::Apply(EFFECT_CUSTOM, image, 1, identity);
+		CHECK(result != NULL);
+		if (result != NULL) {
+			CHECK(result->Pixels().At(4, 4) == kWhite);
+			CHECK(result->Pixels().At(0, 0) == kWhite);
+			delete result;
+		}
+		result = Effects::Apply(EFFECT_GAUSSIAN_BLUR, image, 1, NULL);
+		CHECK(result != NULL);
+		if (result != NULL) {
+			CHECK(result->Pixels().At(4, 4) == kWhite);
+			delete result;
+		}
+		image->Pixels().At(4, 4) = kBlack;
+		result = Effects::Apply(EFFECT_GAUSSIAN_BLUR, image, 1, NULL);
+		CHECK(result != NULL);
+		if (result != NULL) {
+			CHECK(result->Pixels().At(4, 3) != kWhite);
+			CHECK(result->Pixels().At(4, 4) != kWhite);
+			delete result;
+		}
 		delete image;
 	}
 

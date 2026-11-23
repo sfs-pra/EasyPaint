@@ -13,6 +13,7 @@
 
 #include "App.h"
 #include "CanvasView.h"
+#include "EffectDialog.h"
 #include "ImageIO.h"
 #include "Settings.h"
 #include "SizeDialog.h"
@@ -431,8 +432,7 @@ MainWindow::_BuildMenuBar()
 		this, fMenuItems, fAccelGroup);
 
 	const char* disabled[] = {
-		"Page setup…", "Print…", "Settings…", "Gaussian blur…",
-		"Sharpen…", "Custom…", "About EasyPaint…"
+		"Page setup…", "Print…", "Settings…", "About EasyPaint…"
 	};
 	for (const char* name : disabled)
 		_SetSensitive(name, false);
@@ -501,11 +501,16 @@ MainWindow::_Activate(const char* name)
 		}
 		for (const auto& effect : kEffects) {
 			if (strcmp(name, effect.label) == 0) {
-				if (effect.effect == EFFECT_GAUSSIAN_BLUR
-					|| effect.effect == EFFECT_SHARPEN
-					|| effect.effect == EFFECT_CUSTOM)
-					return;
-				fCanvas->ApplySimpleEffect(effect.effect);
+				switch (effect.effect) {
+					case EFFECT_GAUSSIAN_BLUR:
+					case EFFECT_SHARPEN:
+					case EFFECT_CUSTOM:
+						_OpenEffect(effect.effect);
+						break;
+					default:
+						fCanvas->ApplySimpleEffect(effect.effect);
+						break;
+				}
 				return;
 			}
 		}
@@ -704,6 +709,31 @@ MainWindow::_CanvasSize()
 		fCanvas->ImageHeight(), GTK_WINDOW(fWindow));
 	if (gtk_dialog_run(GTK_DIALOG(dialog.Widget())) == GTK_RESPONSE_OK)
 		fCanvas->ResizeCanvas(dialog.Width(), dialog.Height());
+	gtk_widget_destroy(dialog.Widget());
+}
+
+
+void
+MainWindow::_OpenEffect(effect_id effect)
+{
+	fCanvas->FinishTools();
+	Bitmap* copy = ImageIO::Copy(fCanvas->Image());
+	if (copy == NULL)
+		return;
+
+	EffectDialog dialog(effect, copy, GTK_WINDOW(fWindow));
+	delete copy;
+	int response;
+	while ((response = gtk_dialog_run(GTK_DIALOG(dialog.Widget())))
+		== GTK_RESPONSE_APPLY) {
+		dialog.Apply();
+	}
+	if (response == GTK_RESPONSE_OK) {
+		dialog.Apply();
+		Bitmap* result = dialog.TakeResult();
+		if (result != NULL)
+			fCanvas->ReplaceImage(result, true);
+	}
 	gtk_widget_destroy(dialog.Widget());
 }
 

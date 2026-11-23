@@ -25,11 +25,12 @@ override CXXFLAGS += -std=c++17 -Wall -I. -I../src/core $(GTK_CFLAGS) \
 
 # The image, the tools and what they draw with: no windows in here, so the
 # tests can link it.
-CORE_SRCS := CanvasView.cpp Cursors.cpp ImageIO.cpp Painter.cpp \
+CORE_SRCS := CanvasView.cpp Cursors.cpp Effects.cpp ImageIO.cpp Painter.cpp \
              Settings.cpp Tools.cpp ImageOps.cpp
 # The windows. Add each new .cpp file here. Main.cpp is only main(), so the
 # interface test can link the rest with a main() of its own.
-UI_SRCS   := App.cpp MainWindow.cpp ToolBox.cpp SizeDialog.cpp
+UI_SRCS   := App.cpp EffectDialog.cpp MainWindow.cpp ToolBox.cpp \
+             SizeDialog.cpp
 
 ICONS     := $(wildcard ../icons/*.png)
 

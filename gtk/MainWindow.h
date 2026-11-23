@@ -68,6 +68,7 @@ private:
 			void				_Settings();
 			void				_ImageSize();
 			void				_CanvasSize();
+			void				_OpenEffect(effect_id effect);
 			void				_About();
 			void				_Quit();
 
