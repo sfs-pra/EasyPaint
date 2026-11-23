@@ -29,8 +29,8 @@ CORE_SRCS := CanvasView.cpp Cursors.cpp Effects.cpp ImageIO.cpp Painter.cpp \
              Settings.cpp Tools.cpp ImageOps.cpp
 # The windows. Add each new .cpp file here. Main.cpp is only main(), so the
 # interface test can link the rest with a main() of its own.
-UI_SRCS   := App.cpp EffectDialog.cpp MainWindow.cpp ToolBox.cpp \
-             SizeDialog.cpp
+UI_SRCS   := App.cpp EffectDialog.cpp MainWindow.cpp TextWindow.cpp \
+             ToolBox.cpp SizeDialog.cpp
 
 ICONS     := $(wildcard ../icons/*.png)
 

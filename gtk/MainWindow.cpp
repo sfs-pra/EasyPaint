@@ -17,6 +17,7 @@
 #include "ImageIO.h"
 #include "Settings.h"
 #include "SizeDialog.h"
+#include "TextWindow.h"
 #include "ToolBox.h"
 
 
@@ -144,6 +145,7 @@ DrawStatusSwatch(GtkWidget* widget, cairo_t* context, gpointer data)
 MainWindow::MainWindow(GtkApplication* application, Bitmap* image,
 	const char* path)
 	:
+	fTextWindow(NULL),
 	fPath(path != NULL ? path : ""),
 	fTool(gSettings->Tool())
 {
@@ -187,6 +189,20 @@ MainWindow::MainWindow(GtkApplication* application, Bitmap* image,
 			gtk_widget_hide(fColorSwatch);
 			gtk_widget_hide(fRgbLabel);
 		}
+	};
+	fCanvas->OnSelectionMenu = [this]() {
+		_SelectionMenu();
+	};
+	fCanvas->OnOpenTextWindow = [this](const char* text) {
+		if (fTextWindow == NULL) {
+			fTextWindow = new TextWindow(fCanvas, text,
+				GTK_WINDOW(fWindow));
+			gtk_widget_show_all(fTextWindow->Window());
+		}
+	};
+	fCanvas->OnCloseTextWindow = [this]() {
+		delete fTextWindow;
+		fTextWindow = NULL;
 	};
 
 	GtkWidget* rows = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
@@ -234,6 +250,7 @@ MainWindow::MainWindow(GtkApplication* application, Bitmap* image,
 MainWindow::~MainWindow()
 {
 	App::WindowClosed(this);
+	delete fTextWindow;
 	delete fPalette;
 	delete fToolBox;
 	delete fCanvas;
@@ -735,6 +752,48 @@ MainWindow::_OpenEffect(effect_id effect)
 			fCanvas->ReplaceImage(result, true);
 	}
 	gtk_widget_destroy(dialog.Widget());
+}
+
+
+void
+MainWindow::_SelectionMenu()
+{
+	GtkWidget* menu = gtk_menu_new();
+	bool selection = fCanvas->HasSelection();
+	auto add = [this, menu](const char* label, bool sensitive, int action) {
+		GtkWidget* item = gtk_menu_item_new_with_label(label);
+		gtk_widget_set_sensitive(item, sensitive);
+		g_object_set_data(G_OBJECT(item), "action", GINT_TO_POINTER(action));
+		g_signal_connect(item, "activate", G_CALLBACK(
+			+[](GtkMenuItem* item, gpointer data) {
+				MainWindow* window = (MainWindow*)data;
+				switch (GPOINTER_TO_INT(g_object_get_data(G_OBJECT(item),
+					"action"))) {
+					case 0: window->fCanvas->Cut(); break;
+					case 1: window->fCanvas->Copy(); break;
+					case 2:
+						App::SetTool(TOOL_SELECTION);
+						window->fCanvas->Paste();
+						break;
+					case 3: window->fCanvas->DeleteSelection(); break;
+					case 4:
+						App::SetTool(TOOL_SELECTION);
+						window->fCanvas->SelectAll();
+						break;
+				}
+			}), this);
+		gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+	};
+
+	add(_("Cut"), selection, 0);
+	add(_("Copy"), selection, 1);
+	add(_("Paste"), true, 2);
+	add(_("Delete"), selection, 3);
+	gtk_menu_shell_append(GTK_MENU_SHELL(menu),
+		gtk_separator_menu_item_new());
+	add(_("Select all"), true, 4);
+	gtk_widget_show_all(menu);
+	gtk_menu_popup_at_pointer(GTK_MENU(menu), NULL);
 }
 
 

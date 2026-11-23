@@ -19,6 +19,7 @@
 #include "MainWindow.h"
 #include "Settings.h"
 #include "SizeDialog.h"
+#include "TextWindow.h"
 #include "ToolBox.h"
 
 static int sFailures = 0;
@@ -185,6 +186,50 @@ SelfTest()
 	}
 	gtk_widget_destroy(effects.Widget());
 	Pump();
+
+	// Text is edited in its own window while the canvas holds the frame.
+	App::NewImage(120, 60);
+	Pump();
+	CHECK(App::Windows().size() == 2);
+	if (App::Windows().size() == 2) {
+		MainWindow* textWindow = App::Windows()[1];
+		CanvasView* textCanvas = textWindow->Canvas();
+		App::SetTool(TOOL_TEXT);
+		textCanvas->MouseDown(Point(10, 10), B_PRIMARY_MOUSE_BUTTON);
+		textCanvas->MouseMoved(Point(100, 50), true);
+		textCanvas->MouseUp(Point(100, 50));
+		Pump();
+		CHECK(textWindow->HasTextWindow());
+		if (textWindow->Text() != NULL)
+			textWindow->Text()->SetText("hello");
+		Pump();
+		ImageOps::Pixels pixels = textCanvas->Pixels();
+		int nonWhite = 0;
+		for (int32 y = 0; y < pixels.height; y++) {
+			for (int32 x = 0; x < pixels.width; x++) {
+				if (pixels.At(x, y) != 0xffffffff)
+					nonWhite++;
+			}
+		}
+		CHECK(nonWhite > 0);
+		if (textWindow->Text() != NULL)
+			textWindow->Text()->Finish(true);
+		Pump();
+		CHECK(!textWindow->HasTextWindow());
+		nonWhite = 0;
+		pixels = textCanvas->Pixels();
+		for (int32 y = 0; y < pixels.height; y++) {
+			for (int32 x = 0; x < pixels.width; x++) {
+				if (pixels.At(x, y) != 0xffffffff)
+					nonWhite++;
+			}
+		}
+		CHECK(nonWhite == 0);
+		gtk_widget_destroy(textWindow->Window());
+		Pump();
+		CHECK(App::Windows().size() == 1);
+	}
+	App::SetTool(TOOL_PEN);
 
 	// A second window, as File > New would open, and its end.
 	App::NewImage(64, 48);

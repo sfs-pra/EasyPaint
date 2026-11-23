@@ -19,6 +19,7 @@
 class Bitmap;
 class CanvasView;
 class PaletteBar;
+class TextWindow;
 class ToolBox;
 
 
@@ -35,6 +36,9 @@ public:
 			ToolBox*			ToolPanel() const { return fToolBox; }
 			PaletteBar*			Palette() const { return fPalette; }
 			const char*			Path() const { return fPath.c_str(); }
+			bool				HasTextWindow() const
+									{ return fTextWindow != NULL; }
+			TextWindow*			Text() const { return fTextWindow; }
 
 			// Runs a menu item by its English label. Returns false if it
 			// doesn't exist or is disabled (used by tests/UiTest.cpp).
@@ -69,6 +73,7 @@ private:
 			void				_ImageSize();
 			void				_CanvasSize();
 			void				_OpenEffect(effect_id effect);
+			void				_SelectionMenu();
 			void				_About();
 			void				_Quit();
 
@@ -77,6 +82,7 @@ private:
 			CanvasView*			fCanvas;
 			ToolBox*			fToolBox;
 			PaletteBar*			fPalette;
+			TextWindow*			fTextWindow;
 
 			GtkAccelGroup*		fAccelGroup;
 			std::map<std::string, GtkWidget*> fMenuItems;
