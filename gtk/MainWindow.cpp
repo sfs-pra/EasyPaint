@@ -185,6 +185,9 @@ AddItem(GtkWidget* menu, const char* label, const char* name,
 	std::map<std::string, GtkWidget*>& items, GtkAccelGroup* group,
 	guint accelKey = 0, GdkModifierType mods = (GdkModifierType)0)
 {
+	// A menu keeps room for check marks and icons left of every item; the
+	// icon is in the item itself here, so that room would show as a gap.
+	gtk_menu_set_reserve_toggle_size(GTK_MENU(menu), FALSE);
 	GtkWidget* item = NewMenuItem(label, name);
 	g_object_set_data(G_OBJECT(item), "menu-name", (gpointer)name);
 	g_signal_connect(item, "activate", callback, data);
@@ -1091,6 +1094,7 @@ MainWindow::_SelectionMenu()
 {
 	GtkWidget* menu = gtk_menu_new();
 	bool selection = fCanvas->HasSelection();
+	gtk_menu_set_reserve_toggle_size(GTK_MENU(menu), FALSE);
 	auto add = [this, menu](const char* name, bool sensitive, int action) {
 		GtkWidget* item = NewMenuItem(_(name), name);
 		gtk_widget_set_sensitive(item, sensitive);
