@@ -18,8 +18,10 @@ PREFIX   ?= $(HOME)/.local
 LOCALEDIR ?= $(PREFIX)/share/locale
 # One po/<language>.po each
 LINGUAS  := ru
-GTK_CFLAGS := $(shell pkg-config --cflags gtk+-3.0)
-GTK_LIBS   := $(shell pkg-config --libs gtk+-3.0)
+GTK_CFLAGS := $(shell pkg-config --cflags gtk+-3.0 libwebp)
+# libwebp and giflib write the WebP and GIF files gdk-pixbuf can't;
+# giflib has no pkg-config file.
+GTK_LIBS   := $(shell pkg-config --libs gtk+-3.0 libwebp) -lgif
 override CXXFLAGS += -std=c++17 -Wall -I. -I../src/core $(GTK_CFLAGS) \
 	-DGETTEXT_PACKAGE=\"$(NAME)\" -DLOCALEDIR=\"$(LOCALEDIR)\"
 

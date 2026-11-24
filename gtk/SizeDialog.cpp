@@ -156,6 +156,8 @@ SizeDialog::SizeDialog(size_dialog_mode mode, int32 width, int32 height,
 		}), this);
 
 	_Sync();
+	// gtk_dialog_run() shows only the dialog itself, not what is in it.
+	gtk_widget_show_all(gtk_dialog_get_content_area(GTK_DIALOG(fDialog)));
 }
 
 

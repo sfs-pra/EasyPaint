@@ -16,6 +16,7 @@
 #include "App.h"
 #include "CanvasView.h"
 #include "EffectDialog.h"
+#include "ImageIO.h"
 #include "MainWindow.h"
 #include "Settings.h"
 #include "SettingsDialog.h"
@@ -47,6 +48,29 @@ Pump(int milliseconds = 150)
 	}, loop);
 	g_main_loop_run(loop);
 	g_main_loop_unref(loop);
+}
+
+
+// Shows a dialog the way gtk_dialog_run() does, which is only
+// gtk_widget_show() on the dialog, and checks that what it contains is
+// visible too: a dialog that forgets gtk_widget_show_all() on its content
+// comes up as an empty box with the buttons.
+static bool
+ShowLikeRun(GtkWidget* dialog)
+{
+	gtk_widget_show(dialog);
+	Pump();
+	GtkWidget* area = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+	bool visible = true;
+	GList* children = gtk_container_get_children(GTK_CONTAINER(area));
+	if (children == NULL)
+		visible = false;
+	for (GList* child = children; child != NULL; child = child->next) {
+		if (!gtk_widget_get_visible(GTK_WIDGET(child->data)))
+			visible = false;
+	}
+	g_list_free(children);
+	return visible;
 }
 
 
@@ -131,13 +155,33 @@ SelfTest()
 	CHECK(window->MenuItemActive("Fill"));
 	App::SetPenSize(7);
 	CHECK(toolBox->PenSize() == 7);
+	// The tool buttons keep their own size: a wide widget below them in
+	// the grid (the pen size field once) stretches both columns.
+	GtkAllocation button;
+	gtk_widget_get_allocation(toolBox->Button(TOOL_PEN), &button);
+	fprintf(stderr, "tool button: %d x %d\n", button.width, button.height);
+	CHECK(button.width <= 40);
 
-	// Palette samples set the primary and secondary colours.
+	// Palette samples set the primary and secondary colours. A drawing
+	// area only gets clicks if it asked for them, which Choose() can't
+	// show, so check that too.
 	PaletteBar* palette = window->Palette();
 	palette->Choose(2, false);
 	CHECK(gSettings->PrimaryColor() == make_color(255, 0, 0));
 	palette->Choose(4, true);
 	CHECK(gSettings->SecondaryColor() == make_color(0, 255, 0));
+	GList* samples = gtk_container_get_children(
+		GTK_CONTAINER(palette->Widget()));
+	for (GList* sample = samples; sample != NULL; sample = sample->next) {
+		GtkWidget* widget = GTK_WIDGET(sample->data);
+		if (GTK_IS_DRAWING_AREA(widget))
+			CHECK((gtk_widget_get_events(widget) & GDK_BUTTON_PRESS_MASK) != 0);
+	}
+	g_list_free(samples);
+	for (int which = 0; which < 2; which++) {
+		CHECK((gtk_widget_get_events(toolBox->Swatch(which))
+			& GDK_BUTTON_PRESS_MASK) != 0);
+	}
 
 	// Zooming scrolls so that the point under the pointer stays put.
 	canvas->SetZoom(4, Point(100, 60));
@@ -168,8 +212,7 @@ SelfTest()
 
 	// The size dialog, without Run(): the test drives its controls.
 	SizeDialog dialog(SIZE_CANVAS, 400, 300, GTK_WINDOW(window->Window()));
-	gtk_widget_show_all(dialog.Widget());
-	Pump();
+	CHECK(ShowLikeRun(dialog.Widget()));
 	dialog.SetKeepAspect(true);
 	dialog.SetWidth(200);
 	CHECK(dialog.Height() == 150);
@@ -180,8 +223,7 @@ SelfTest()
 	// working copy, and TakeResult hands it to the caller.
 	EffectDialog effects(EFFECT_GAUSSIAN_BLUR, canvas->Image(),
 		GTK_WINDOW(window->Window()));
-	gtk_widget_show_all(effects.Widget());
-	Pump();
+	CHECK(ShowLikeRun(effects.Widget()));
 	effects.Apply();
 	Pump();
 	Bitmap* result = effects.TakeResult();
@@ -238,11 +280,47 @@ SelfTest()
 	}
 	App::SetTool(TOOL_PEN);
 
+	// Save as: the type list sets the format. It starts at the type of the
+	// file's extension, choosing a type changes the extension in the name,
+	// and the path saved to gets the chosen type's extension.
+	{
+		GtkWidget* save = MainWindow::NewSaveDialog(
+			GTK_WINDOW(window->Window()), "/tmp/picture.jpg");
+		GtkFileChooser* chooser = GTK_FILE_CHOOSER(save);
+		gtk_widget_show(save);
+		Pump();
+		GSList* filters = gtk_file_chooser_list_filters(chooser);
+		CHECK(g_slist_length(filters) == (guint)ImageIO::kFileTypeCount);
+		GtkFileFilter* current = gtk_file_chooser_get_filter(chooser);
+		CHECK(current != NULL && strncmp(gtk_file_filter_get_name(current),
+			"JPEG", 4) == 0);
+		GtkFileFilter* gif = (GtkFileFilter*)g_slist_nth_data(filters, 5);
+		CHECK(strncmp(gtk_file_filter_get_name(gif), "GIF", 3) == 0);
+		gtk_file_chooser_set_filter(chooser, gif);
+		Pump();
+		gchar* name = gtk_file_chooser_get_current_name(chooser);
+		CHECK(name != NULL && strcmp(name, "picture.gif") == 0);
+		g_free(name);
+		// Typed without an extension, or with another one: the list wins.
+		gtk_file_chooser_set_current_name(chooser, "drawing.png");
+		Pump();
+		std::string path = MainWindow::SaveDialogPath(save);
+		CHECK(g_str_has_suffix(path.c_str(), "/drawing.gif"));
+		g_slist_free(filters);
+		gtk_widget_destroy(save);
+
+		// A new image starts as PNG.
+		save = MainWindow::NewSaveDialog(GTK_WINDOW(window->Window()), "");
+		current = gtk_file_chooser_get_filter(GTK_FILE_CHOOSER(save));
+		CHECK(current != NULL && strncmp(gtk_file_filter_get_name(current),
+			"PNG", 3) == 0);
+		gtk_widget_destroy(save);
+	}
+
 	// Settings are accepted by the dialog itself; the smoke script has
 	// given the test a private configuration directory.
 	SettingsDialog settings(GTK_WINDOW(window->Window()));
-	gtk_widget_show_all(settings.Widget());
-	Pump();
+	CHECK(ShowLikeRun(settings.Widget()));
 	settings.SetHistoryDepth(12);
 	settings.Accept();
 	CHECK(gSettings->HistoryDepth() == 12);

@@ -20,10 +20,26 @@ Bitmap*		Copy(const Bitmap* source);
 // Pixels outside the source come out transparent.
 Bitmap*		CopyRect(const Bitmap* source, Rect rect);
 
-// NULL if the file isn't an image gdk-pixbuf can read.
+// NULL if the file isn't an image gdk-pixbuf or libwebp can read.
 Bitmap*		Load(const char* path);
-// Picks the format from the name's extension; PNG if it isn't one
-// gdk-pixbuf can write.
+// The formats Save() writes, in the order the save dialog lists them.
+struct FileType {
+	const char*	name;			// "PNG", as the save dialog shows it
+	const char*	extensions[4];	// NULL after the last; Save as adds the first
+};
+extern const FileType	kFileTypes[];
+extern const int		kFileTypeCount;
+
+// The index in kFileTypes of the type the file name's extension stands for
+// (in any case), or -1.
+int			FileTypeFor(const char* path);
+// The name with the extension of the type: one of another type is
+// replaced, any other is kept and the type's added ("a.b" -> "a.b.png").
+std::string	WithExtension(const char* name, int type);
+
+// Writes the format the name's extension stands for; any other name gets
+// PNG, as in the Haiku version. So does an image too big for an icon. JPEG,
+// BMP and PPM have no transparency: the image is put on white.
 bool		Save(const Bitmap* bitmap, const char* path, std::string* error);
 
 void		CopyToClipboard(const Bitmap* bitmap);

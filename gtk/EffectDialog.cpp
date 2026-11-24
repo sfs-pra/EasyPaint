@@ -112,10 +112,15 @@ EffectDialog::EffectDialog(effect_id effect, const Bitmap* source,
 		fScale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL,
 			1, 10, 1);
 		gtk_scale_set_digits(GTK_SCALE(fScale), 0);
+		// Its natural width is a few pixels: too short to aim at 1 to 10.
+		gtk_widget_set_size_request(fScale, 160, -1);
 		gtk_box_pack_start(GTK_BOX(settings), gtk_label_new(
 			_("Intensity")), FALSE, FALSE, 0);
 		gtk_box_pack_start(GTK_BOX(settings), fScale, FALSE, FALSE, 0);
 	}
+
+	// gtk_dialog_run() shows only the dialog itself, not what is in it.
+	gtk_widget_show_all(gtk_dialog_get_content_area(GTK_DIALOG(fDialog)));
 }
 
 

@@ -305,3 +305,13 @@ msgstr "Увеличить"
 
 msgid "Zoom out"
 msgstr "Уменьшить"
+
+#, c-format
+msgid "A file named \"%s\" already exists. Replace it?"
+msgstr "Файл \"%s\" уже существует. Заменить его?"
+
+msgid "Images"
+msgstr "Изображения"
+
+msgid "Replace"
+msgstr "Заменить"

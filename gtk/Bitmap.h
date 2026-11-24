@@ -37,6 +37,10 @@ public:
 	// account.
 	cairo_surface_t* Surface() const
 	{
+		// cairo may keep a snapshot of the surface (a print surface does);
+		// marking it dirty with a snapshot attached aborts the program.
+		// The flush detaches the snapshot first.
+		cairo_surface_flush(fSurface);
 		cairo_surface_mark_dirty(fSurface);
 		return fSurface;
 	}

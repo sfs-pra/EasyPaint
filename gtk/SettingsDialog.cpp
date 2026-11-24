@@ -78,6 +78,8 @@ SettingsDialog::SettingsDialog(GtkWindow* parent)
 	g_object_set(area, "margin", 8, "spacing", 8, NULL);
 	gtk_container_add(GTK_CONTAINER(area), imageFrame);
 	gtk_container_add(GTK_CONTAINER(area), windowsFrame);
+	// gtk_dialog_run() shows only the dialog itself, not what is in it.
+	gtk_widget_show_all(area);
 
 	gtk_widget_set_sensitive(fIntervalSpin, gSettings->AutoSave());
 	g_signal_connect(fAutoSave, "toggled", G_CALLBACK(

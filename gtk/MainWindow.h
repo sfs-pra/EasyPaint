@@ -46,6 +46,13 @@ public:
 			bool				MenuItemActive(const char* label) const;
 			bool				MenuItemSensitive(const char* label) const;
 			bool				SaveTo(const char* path, bool quiet = false);
+			// The Save as dialog, with its list of file types, for a file
+			// at path (empty: a new image). Public for tests/UiTest.cpp.
+	static	GtkWidget*			NewSaveDialog(GtkWindow* parent,
+									const char* path);
+			// Where to save after the dialog: the chosen name with the
+			// extension of the chosen file type.
+	static	std::string			SaveDialogPath(GtkWidget* dialog);
 			bool				RequestClose();
 
 			// The shared drawing state (tool, colours, pen size) changed.
@@ -68,6 +75,7 @@ private:
 			void				_Open();
 			void				_Save();
 			void				_SaveAs();
+			bool				_ConfirmReplace(const char* path);
 			void				_PageSetup();
 			void				_Print();
 			void				_Settings();

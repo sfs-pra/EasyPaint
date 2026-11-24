@@ -186,6 +186,23 @@ main()
 		delete bitmap;
 	}
 	{
+		// Printing: a print surface keeps a snapshot of the image it was
+		// given. Using the bitmap again afterwards (the canvas redraws it)
+		// must not trip cairo's "has snapshots" assertion and abort.
+		Bitmap* bitmap = WhiteBitmap(4, 4);
+		cairo_surface_t* recording = cairo_recording_surface_create(
+			CAIRO_CONTENT_COLOR_ALPHA, NULL);
+		cairo_t* context = cairo_create(recording);
+		cairo_set_source_surface(context, bitmap->Surface(), 0, 0);
+		cairo_paint(context);
+		cairo_set_source_surface(context, bitmap->Surface(), 0, 0);
+		cairo_paint(context);
+		cairo_destroy(context);
+		cairo_surface_destroy(recording);
+		CHECK(bitmap->Pixels().At(0, 0) == kWhite);
+		delete bitmap;
+	}
+	{
 		// A 2 x 2 bitmap drawn four times as big, with hard edges.
 		Bitmap* source = new Bitmap(2, 2);
 		source->Pixels().At(0, 0) = kRed;

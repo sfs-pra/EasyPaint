@@ -139,10 +139,10 @@ PaletteBar::PaletteBar()
 			G_CALLBACK(DrawPaletteSwatch), NULL);
 		g_signal_connect(swatch, "button-press-event",
 			G_CALLBACK(PressPaletteSwatch), NULL);
-		const char* tip = i == 0 ? _("Primary colour: click to change")
-			: i == 1 ? _("Secondary colour: click to change")
-			: _("Click: primary colour\nRight-click: secondary colour");
-		gtk_widget_set_tooltip_text(swatch, tip);
+		// A drawing area gets no clicks unless it asks for them.
+		gtk_widget_add_events(swatch, GDK_BUTTON_PRESS_MASK);
+		gtk_widget_set_tooltip_text(swatch,
+			_("Click: primary colour\nRight-click: secondary colour"));
 		gtk_box_pack_start(GTK_BOX(fWidget), swatch, FALSE, FALSE, 0);
 	}
 	GtkWidget* glue = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
@@ -167,18 +167,21 @@ DrawSwatch(GtkWidget* widget, cairo_t* context, gpointer data)
 		G_OBJECT(widget), "swatch-which"));
 	rgb_color color = which == 0
 		? gSettings->PrimaryColor() : gSettings->SecondaryColor();
-	int size = gtk_widget_get_allocated_width(widget);
-	if (size <= 0)
+	// The grid may make the swatch wider or taller than asked for; draw in
+	// what it got, not in a square of its width.
+	int width = gtk_widget_get_allocated_width(widget);
+	int height = gtk_widget_get_allocated_height(widget);
+	if (width <= 6 || height <= 6)
 		return FALSE;
 
 	cairo_set_line_width(context, 1);
 	cairo_set_source_rgb(context, 0, 0, 0);
-	cairo_rectangle(context, 0.5, 0.5, size - 1, size - 1);
+	cairo_rectangle(context, 0.5, 0.5, width - 1, height - 1);
 	cairo_stroke(context);
 
 	GdkRGBA gdk = ToGdkColor(color);
 	gdk_cairo_set_source_rgba(context, &gdk);
-	cairo_rectangle(context, 3, 3, size - 6, size - 6);
+	cairo_rectangle(context, 3, 3, width - 6, height - 6);
 	cairo_fill(context);
 	return FALSE;
 }
@@ -220,6 +223,11 @@ MakeSwatch(ToolBox* box, int which)
 	g_signal_connect(swatch, "draw", G_CALLBACK(DrawSwatch), box);
 	g_signal_connect(swatch, "button-press-event",
 		G_CALLBACK(PressSwatch), box);
+	// A drawing area gets no clicks unless it asks for them.
+	gtk_widget_add_events(swatch, GDK_BUTTON_PRESS_MASK);
+	gtk_widget_set_tooltip_text(swatch, which == 0
+		? _("Primary colour: click to change")
+		: _("Secondary colour: click to change"));
 	return swatch;
 }
 
@@ -271,7 +279,15 @@ ToolBox::ToolBox()
 	gtk_grid_attach(GTK_GRID(fWidget), fSwatches[1], 1, row, 1, 1);
 	row++;
 
+	// Upright, with its buttons above and below the number: side by side
+	// they make the spin button wider than the two columns of tools, and
+	// the grid then stretches every tool button to match.
 	fPenSpin = gtk_spin_button_new_with_range(1, kMaxPenSize, 1);
+	gtk_orientable_set_orientation(GTK_ORIENTABLE(fPenSpin),
+		GTK_ORIENTATION_VERTICAL);
+	gtk_entry_set_width_chars(GTK_ENTRY(fPenSpin), 2);
+	gtk_entry_set_alignment(GTK_ENTRY(fPenSpin), 0.5);
+	gtk_widget_set_halign(fPenSpin, GTK_ALIGN_CENTER);
 	gtk_widget_set_tooltip_text(fPenSpin, _("Pen size"));
 	g_signal_connect(fPenSpin, "value-changed", G_CALLBACK(
 		+[](GtkSpinButton* spin, gpointer self) {

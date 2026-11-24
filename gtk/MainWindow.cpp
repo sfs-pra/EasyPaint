@@ -7,6 +7,7 @@
 
 #include <glib/gi18n.h>
 
+#include <dlfcn.h>
 #include <string.h>
 
 #include <algorithm>
@@ -66,6 +67,26 @@ static const struct {
 
 static GtkPageSetup* sPageSetup = NULL;
 static GtkPrintSettings* sPrintSettings = NULL;
+
+
+// GTK's CUPS print backend needs libcups, which is optional. Without it
+// GTK prints a warning each time a print dialog opens and offers only
+// printing to a file or through lpr anyway; ask for just those then.
+static void
+UsablePrintBackends()
+{
+	static bool sChecked = false;
+	if (sChecked)
+		return;
+	sChecked = true;
+	void* cups = dlopen("libcups.so.2", RTLD_LAZY | RTLD_LOCAL);
+	if (cups != NULL) {
+		dlclose(cups);
+		return;
+	}
+	g_object_set(gtk_settings_get_default(), "gtk-print-backends",
+		"file,lpr", NULL);
+}
 
 
 namespace {
@@ -647,7 +668,12 @@ MainWindow::_Open()
 		GTK_FILE_CHOOSER_ACTION_OPEN, NULL, NULL);
 	gtk_file_chooser_set_select_multiple(GTK_FILE_CHOOSER(dialog), TRUE);
 	GtkFileFilter* filter = gtk_file_filter_new();
+	gtk_file_filter_set_name(filter, _("Images"));
 	gtk_file_filter_add_pixbuf_formats(filter);
+	// Read through libwebp when gdk-pixbuf has no WebP loader.
+	gtk_file_filter_add_mime_type(filter, "image/webp");
+	gtk_file_filter_add_pattern(filter, "*.webp");
+	gtk_file_filter_add_pattern(filter, "*.WEBP");
 	gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(dialog), filter);
 
 	if (gtk_native_dialog_run(GTK_NATIVE_DIALOG(dialog))
@@ -677,27 +703,137 @@ MainWindow::_Save()
 void
 MainWindow::_SaveAs()
 {
-	GtkFileChooserNative* dialog = gtk_file_chooser_native_new(
-		_("EasyPaint: Save image"), GTK_WINDOW(fWindow),
-		GTK_FILE_CHOOSER_ACTION_SAVE, NULL, NULL);
-	gtk_file_chooser_set_do_overwrite_confirmation(
-		GTK_FILE_CHOOSER(dialog), TRUE);
-	gchar* name = fPath.empty()
-		? g_strconcat(_("Untitled image"), ".png", NULL)
-		: g_path_get_basename(fPath.c_str());
-	gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(dialog), name);
-	g_free(name);
-
-	if (gtk_native_dialog_run(GTK_NATIVE_DIALOG(dialog))
-		== GTK_RESPONSE_ACCEPT) {
-		gchar* path = gtk_file_chooser_get_filename(
+	GtkWidget* dialog = NewSaveDialog(GTK_WINDOW(fWindow), fPath.c_str());
+	if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT) {
+		std::string path = SaveDialogPath(dialog);
+		// The dialog asked about replacing the name it was given, not one
+		// the extension was added to.
+		gchar* typed = gtk_file_chooser_get_filename(
 			GTK_FILE_CHOOSER(dialog));
-		if (path != NULL) {
-			SaveTo(path);
-			g_free(path);
-		}
+		bool renamed = typed == NULL || path != typed;
+		g_free(typed);
+		gtk_widget_destroy(dialog);
+		if (!path.empty() && (!renamed || _ConfirmReplace(path.c_str())))
+			SaveTo(path.c_str());
+		return;
 	}
-	g_object_unref(dialog);
+	gtk_widget_destroy(dialog);
+}
+
+
+// The type in the list decides the format: choosing one changes the
+// extension in the name, and the name gets that extension on saving
+// whatever was typed. Not GtkFileChooserNative: the name has to follow the
+// list while the dialog is open, and only the GTK dialog says when the
+// list changes.
+GtkWidget*
+MainWindow::NewSaveDialog(GtkWindow* parent, const char* path)
+{
+	GtkWidget* dialog = gtk_file_chooser_dialog_new(_("EasyPaint: Save image"),
+		parent, GTK_FILE_CHOOSER_ACTION_SAVE, _("Cancel"),
+		GTK_RESPONSE_CANCEL, _("Save"), GTK_RESPONSE_ACCEPT, NULL);
+	gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_ACCEPT);
+	GtkFileChooser* chooser = GTK_FILE_CHOOSER(dialog);
+	gtk_file_chooser_set_do_overwrite_confirmation(chooser, TRUE);
+
+	std::string name;
+	if (path == NULL || path[0] == '\0')
+		name = std::string(_("Untitled image")) + ".png";
+	else {
+		gchar* folder = g_path_get_dirname(path);
+		gtk_file_chooser_set_current_folder(chooser, folder);
+		g_free(folder);
+		gchar* base = g_path_get_basename(path);
+		name = base;
+		g_free(base);
+	}
+	int type = ImageIO::FileTypeFor(name.c_str());
+	if (type < 0) {
+		// Saving wrote PNG under this name; say so.
+		type = 0;
+		name = ImageIO::WithExtension(name.c_str(), type);
+	}
+	gtk_file_chooser_set_current_name(chooser, name.c_str());
+
+	for (int i = 0; i < ImageIO::kFileTypeCount; i++) {
+		const ImageIO::FileType& fileType = ImageIO::kFileTypes[i];
+		GtkFileFilter* filter = gtk_file_filter_new();
+		std::string label = std::string(fileType.name) + " (";
+		for (int j = 0; fileType.extensions[j] != NULL; j++) {
+			// Patterns match case: .png and .PNG both.
+			gchar* lower = g_strconcat("*.", fileType.extensions[j], NULL);
+			gchar* upper = g_ascii_strup(lower, -1);
+			gtk_file_filter_add_pattern(filter, lower);
+			gtk_file_filter_add_pattern(filter, upper);
+			label += std::string(j > 0 ? ", " : "") + lower;
+			g_free(upper);
+			g_free(lower);
+		}
+		gtk_file_filter_set_name(filter, (label + ")").c_str());
+		g_object_set_data(G_OBJECT(filter), "file-type", GINT_TO_POINTER(i));
+		gtk_file_chooser_add_filter(chooser, filter);
+		if (i == type)
+			gtk_file_chooser_set_filter(chooser, filter);
+	}
+
+	g_signal_connect(dialog, "notify::filter", G_CALLBACK(
+		+[](GObject* object, GParamSpec*, gpointer) {
+			GtkFileChooser* chooser = GTK_FILE_CHOOSER(object);
+			GtkFileFilter* filter = gtk_file_chooser_get_filter(chooser);
+			gchar* name = gtk_file_chooser_get_current_name(chooser);
+			if (filter != NULL && name != NULL && name[0] != '\0') {
+				std::string renamed = ImageIO::WithExtension(name,
+					GPOINTER_TO_INT(g_object_get_data(G_OBJECT(filter),
+						"file-type")));
+				if (renamed != name)
+					gtk_file_chooser_set_current_name(chooser, renamed.c_str());
+			}
+			g_free(name);
+		}), NULL);
+	return dialog;
+}
+
+
+std::string
+MainWindow::SaveDialogPath(GtkWidget* dialog)
+{
+	GtkFileChooser* chooser = GTK_FILE_CHOOSER(dialog);
+	gchar* path = gtk_file_chooser_get_filename(chooser);
+	if (path == NULL)
+		return "";
+	GtkFileFilter* filter = gtk_file_chooser_get_filter(chooser);
+	int type = filter != NULL ? GPOINTER_TO_INT(g_object_get_data(
+		G_OBJECT(filter), "file-type")) : 0;
+	gchar* folder = g_path_get_dirname(path);
+	gchar* name = g_path_get_basename(path);
+	gchar* result = g_build_filename(folder,
+		ImageIO::WithExtension(name, type).c_str(), NULL);
+	std::string chosen = result;
+	g_free(result);
+	g_free(name);
+	g_free(folder);
+	g_free(path);
+	return chosen;
+}
+
+
+// The dialog asked about the name typed; adding the extension can make it
+// the name of another file.
+bool
+MainWindow::_ConfirmReplace(const char* path)
+{
+	if (!g_file_test(path, G_FILE_TEST_EXISTS))
+		return true;
+	gchar* name = g_path_get_basename(path);
+	GtkWidget* alert = gtk_message_dialog_new(GTK_WINDOW(fWindow),
+		GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE,
+		_("A file named \"%s\" already exists. Replace it?"), name);
+	g_free(name);
+	gtk_dialog_add_button(GTK_DIALOG(alert), _("Cancel"), GTK_RESPONSE_CANCEL);
+	gtk_dialog_add_button(GTK_DIALOG(alert), _("Replace"), GTK_RESPONSE_ACCEPT);
+	bool replace = gtk_dialog_run(GTK_DIALOG(alert)) == GTK_RESPONSE_ACCEPT;
+	gtk_widget_destroy(alert);
+	return replace;
 }
 
 
@@ -773,6 +909,7 @@ MainWindow::RequestClose()
 void
 MainWindow::_PageSetup()
 {
+	UsablePrintBackends();
 	if (sPrintSettings == NULL)
 		sPrintSettings = gtk_print_settings_new();
 	sPageSetup = gtk_print_run_page_setup_dialog(GTK_WINDOW(fWindow),
@@ -784,6 +921,7 @@ void
 MainWindow::_Print()
 {
 	fCanvas->FinishTools();
+	UsablePrintBackends();
 	GtkPrintOperation* operation = gtk_print_operation_new();
 	gtk_print_operation_set_n_pages(operation, 1);
 	if (sPageSetup != NULL)

@@ -42,6 +42,9 @@ public:
 			GtkWidget*			Widget() const { return fWidget; }
 			GtkWidget*			Button(tool_id tool) const
 									{ return fButtons[tool]; }
+			// 0: primary colour, 1: secondary colour
+			GtkWidget*			Swatch(int which) const
+									{ return fSwatches[which]; }
 			int32				PenSize() const;
 
 			// Shows the shared drawing state. Signal handlers do nothing

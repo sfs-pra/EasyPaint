@@ -2,7 +2,9 @@
  * EasyPaint for GTK - host-side tests of the tools and the canvas, with no
  * display: the canvas gets the mouse events a widget would send it.
  */
+#include <glib.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "App.h"
 #include "Bitmap.h"
@@ -352,6 +354,125 @@ main()
 		CHECK(!ImageIO::Save(image, "obj/no-such-dir/x.png", &error));
 		CHECK(!error.empty());
 		delete image;
+	}
+	{
+		// Every format the Haiku version could write, chosen by the
+		// extension in any case; anything else is PNG. Each file must
+		// start with its format's signature and read back.
+		Reset();
+		Bitmap* image = ImageIO::NewImage(9, 5);
+		image->Pixels().At(1, 2) = kRed;
+		image->Pixels().At(3, 1) = kGreen;
+		image->Pixels().At(4, 4) = 0;	// transparent
+		// JPEG blurs a single pixel away; a block survives it.
+		ImageOps::FillRect(image->Pixels(), 5, 0, 4, 5, kRed);
+		static const struct {
+			const char*	name;
+			const char*	signature;
+			size_t		offset;
+			bool		lossless;	// colours come back exactly
+			bool		alpha;		// keeps the transparent pixel
+		} kFiles[] = {
+			{ "obj/format.png", "\x89PNG", 0, true, true },
+			{ "obj/format.JPG", "\xff\xd8\xff", 0, false, false },
+			{ "obj/format.jpeg", "\xff\xd8\xff", 0, false, false },
+			{ "obj/format.bmp", "BM", 0, true, false },
+			{ "obj/format.tiff", "II*", 0, true, true },
+			{ "obj/format.ico", "\0\0\1\0", 0, true, true },
+			{ "obj/format.gif", "GIF89a", 0, true, true },
+			{ "obj/format.tga", "\0\0\2", 0, true, true },
+			{ "obj/format.webp", "WEBP", 8, true, true },
+			{ "obj/format.ppm", "P6\n9 5\n255\n", 0, true, false },
+			{ "obj/format.avif", "\x89PNG", 0, true, true },
+			{ "obj/format", "\x89PNG", 0, true, true },
+		};
+		for (const auto& file : kFiles) {
+			std::string error;
+			bool saved = ImageIO::Save(image, file.name, &error);
+			CHECK(saved);
+			if (!saved) {
+				fprintf(stderr, "  %s: %s\n", file.name, error.c_str());
+				continue;
+			}
+			gchar* contents = NULL;
+			gsize length = 0;
+			g_file_get_contents(file.name, &contents, &length, NULL);
+			size_t size = strlen(file.signature);
+			if (size == 0)
+				size = 4;	// ICO and TGA start with zero bytes
+			bool hasSignature = contents != NULL
+				&& length >= file.offset + size
+				&& memcmp(contents + file.offset, file.signature, size) == 0;
+			if (!hasSignature)
+				fprintf(stderr, "  %s: wrong signature\n", file.name);
+			CHECK(hasSignature);
+			g_free(contents);
+
+			Bitmap* loaded = ImageIO::Load(file.name);
+			CHECK(loaded != NULL);
+			if (loaded == NULL) {
+				fprintf(stderr, "  %s: does not load\n", file.name);
+				continue;
+			}
+			CHECK(loaded->Width() == 9 && loaded->Height() == 5);
+			uint32 red = loaded->Pixels().At(1, 2);
+			uint32 hole = loaded->Pixels().At(4, 4);
+			if (file.lossless) {
+				CHECK(red == kRed);
+				CHECK(loaded->Pixels().At(3, 1) == kGreen);
+				CHECK(loaded->Pixels().At(0, 0) == kWhite);
+			} else {
+				uint32 block = loaded->Pixels().At(7, 2);
+				CHECK(ImageOps::Red(block) > 200
+					&& ImageOps::Green(block) < 60);
+			}
+			CHECK(file.alpha ? hole == 0 : hole == kWhite
+				|| (!file.lossless && ImageOps::Alpha(hole) == 255));
+			delete loaded;
+		}
+		delete image;
+
+		// The type chosen in the save dialog sets the extension.
+		const int kPng = 0, kJpeg = 1, kGif = 5;
+		CHECK(ImageIO::FileTypeFor("a.PNG") == kPng);
+		CHECK(ImageIO::FileTypeFor("dir.gif/a") == -1);
+		CHECK(ImageIO::FileTypeFor("a.jpe") == kJpeg);
+		CHECK(ImageIO::WithExtension("a", kGif) == "a.gif");
+		CHECK(ImageIO::WithExtension("a.png", kGif) == "a.gif");
+		CHECK(ImageIO::WithExtension("a.JPEG", kJpeg) == "a.JPEG");
+		CHECK(ImageIO::WithExtension("a.jpg", kPng) == "a.png");
+		CHECK(ImageIO::WithExtension("my.file", kPng) == "my.file.png");
+		CHECK(strcmp(ImageIO::kFileTypes[kGif].name, "GIF") == 0);
+
+		// Too big for an icon: PNG under the .ico name, as in Haiku.
+		Bitmap* big = ImageIO::NewImage(300, 20);
+		std::string bigError;
+		CHECK(ImageIO::Save(big, "obj/big.ico", &bigError));
+		gchar* bigContents = NULL;
+		gsize bigLength = 0;
+		g_file_get_contents("obj/big.ico", &bigContents, &bigLength, NULL);
+		CHECK(bigContents != NULL && bigLength > 4
+			&& memcmp(bigContents, "\x89PNG", 4) == 0);
+		g_free(bigContents);
+		delete big;
+		// A drawing with more than 256 colours still makes a GIF.
+		Bitmap* gradient = ImageIO::NewImage(64, 64);
+		for (int32 y = 0; y < 64; y++) {
+			for (int32 x = 0; x < 64; x++) {
+				gradient->Pixels().At(x, y) = ImageOps::MakePixel(x * 4,
+					y * 4, 128);
+			}
+		}
+		std::string error;
+		CHECK(ImageIO::Save(gradient, "obj/gradient.gif", &error));
+		Bitmap* loaded = ImageIO::Load("obj/gradient.gif");
+		CHECK(loaded != NULL);
+		if (loaded != NULL) {
+			uint32 p = loaded->Pixels().At(63, 0);
+			CHECK(ImageOps::Red(p) > 200 && ImageOps::Green(p) < 60);
+		}
+		delete loaded;
+		delete gradient;
 	}
 
 	{
