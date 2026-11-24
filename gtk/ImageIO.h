@@ -36,6 +36,9 @@ int			FileTypeFor(const char* path);
 // The name with the extension of the type: one of another type is
 // replaced, any other is kept and the type's added ("a.b" -> "a.b.png").
 std::string	WithExtension(const char* name, int type);
+// True if saving to this name loses quality each time (JPEG): such a file
+// isn't saved automatically.
+bool		IsLossy(const char* path);
 
 // Writes the format the name's extension stands for; any other name gets
 // PNG, as in the Haiku version. So does an image too big for an icon. JPEG,

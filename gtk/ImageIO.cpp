@@ -220,6 +220,13 @@ FormatFor(const char* path)
 }
 
 
+bool
+IsLossy(const char* path)
+{
+	return FormatFor(path) == FORMAT_JPEG;
+}
+
+
 // The image on white, the colour the canvas starts with: for formats
 // without transparency.
 static Bitmap*

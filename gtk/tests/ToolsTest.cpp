@@ -469,6 +469,10 @@ main()
 		CHECK(ImageIO::WithExtension("a.jpg", kPng) == "a.png");
 		CHECK(ImageIO::WithExtension("my.file", kPng) == "my.file.png");
 		CHECK(strcmp(ImageIO::kFileTypes[kGif].name, "GIF") == 0);
+		// What autosave leaves alone.
+		CHECK(ImageIO::IsLossy("dir/a.jpg") && ImageIO::IsLossy("a.JPEG"));
+		CHECK(!ImageIO::IsLossy("a.png") && !ImageIO::IsLossy("a.webp")
+			&& !ImageIO::IsLossy("jpg"));
 
 		// JPEG keeps a photo close to the original: quality 90, not
 		// gdk-pixbuf's 75.

@@ -41,6 +41,8 @@ SettingsDialog::SettingsDialog(GtkWindow* parent)
 	fAutoSave = gtk_check_button_new_with_label(_("Save automatically"));
 	gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(fAutoSave),
 		gSettings->AutoSave());
+	gtk_widget_set_tooltip_text(fAutoSave, _("JPEG files are not saved "
+		"automatically: every save loses some quality."));
 	fIntervalSpin = NewSpin(3000, gSettings->AutoSaveInterval());
 
 	gtk_grid_attach(GTK_GRID(imageGrid),

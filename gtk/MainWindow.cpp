@@ -475,7 +475,9 @@ gboolean
 MainWindow::_AutoSaveTimeout(gpointer data)
 {
 	MainWindow* window = (MainWindow*)data;
+	// A JPEG would lose a little more quality at every autosave.
 	if (gSettings->AutoSave() && !window->fPath.empty()
+		&& !ImageIO::IsLossy(window->fPath.c_str())
 		&& window->fCanvas->IsModified() && !window->fCanvas->IsBusy()) {
 		window->SaveTo(window->fPath.c_str(), true);
 	}
