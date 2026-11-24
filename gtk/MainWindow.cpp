@@ -114,13 +114,78 @@ DrawPage(GtkPrintOperation*, GtkPrintContext* context, gint, gpointer data)
 }
 
 
+// The theme's standard icons for the menu items that have one, by the
+// item's English name.
+const struct {
+	const char*	name;
+	const char*	icon;
+} kMenuIcons[] = {
+	{ "New…", "document-new" },
+	{ "Open…", "document-open" },
+	{ "Save", "document-save" },
+	{ "Save as…", "document-save-as" },
+	{ "Page setup…", "document-page-setup" },
+	{ "Print…", "document-print" },
+	{ "Close", "window-close" },
+	{ "Quit", "application-exit" },
+	{ "Undo", "edit-undo" },
+	{ "Redo", "edit-redo" },
+	{ "Cut", "edit-cut" },
+	{ "Copy", "edit-copy" },
+	{ "Paste", "edit-paste" },
+	{ "Delete", "edit-delete" },
+	{ "Select all", "edit-select-all" },
+	{ "Settings…", "preferences-system" },
+	{ "Rotate clockwise", "object-rotate-right" },
+	{ "Rotate counter-clockwise", "object-rotate-left" },
+	{ "Zoom in", "zoom-in" },
+	{ "Zoom out", "zoom-out" },
+	{ "100%", "zoom-original" },
+	{ "About EasyPaint…", "help-about" }
+};
+
+
+// A menu item with the icon for name, or an empty space as wide as an
+// icon, so the labels of a menu line up. GtkImageMenuItem would do this,
+// but it is deprecated.
+GtkWidget*
+NewMenuItem(const char* label, const char* name)
+{
+	const char* iconName = NULL;
+	for (const auto& entry : kMenuIcons) {
+		if (strcmp(entry.name, name) == 0)
+			iconName = entry.icon;
+	}
+	GtkWidget* icon;
+	if (iconName != NULL)
+		icon = gtk_image_new_from_icon_name(iconName, GTK_ICON_SIZE_MENU);
+	else {
+		icon = gtk_image_new();
+		int width, height;
+		gtk_icon_size_lookup(GTK_ICON_SIZE_MENU, &width, &height);
+		gtk_widget_set_size_request(icon, width, height);
+	}
+
+	GtkWidget* item = gtk_menu_item_new();
+	GtkWidget* text = gtk_accel_label_new(label);
+	gtk_label_set_xalign(GTK_LABEL(text), 0);
+	// Shows the item's shortcut, as gtk_menu_item_new_with_label() does.
+	gtk_accel_label_set_accel_widget(GTK_ACCEL_LABEL(text), item);
+	GtkWidget* box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+	gtk_box_pack_start(GTK_BOX(box), icon, FALSE, FALSE, 0);
+	gtk_box_pack_start(GTK_BOX(box), text, TRUE, TRUE, 0);
+	gtk_container_add(GTK_CONTAINER(item), box);
+	return item;
+}
+
+
 GtkWidget*
 AddItem(GtkWidget* menu, const char* label, const char* name,
 	GCallback callback, gpointer data,
 	std::map<std::string, GtkWidget*>& items, GtkAccelGroup* group,
 	guint accelKey = 0, GdkModifierType mods = (GdkModifierType)0)
 {
-	GtkWidget* item = gtk_menu_item_new_with_label(label);
+	GtkWidget* item = NewMenuItem(label, name);
 	g_object_set_data(G_OBJECT(item), "menu-name", (gpointer)name);
 	g_signal_connect(item, "activate", callback, data);
 	if (group != NULL && accelKey != 0) {
@@ -1026,8 +1091,8 @@ MainWindow::_SelectionMenu()
 {
 	GtkWidget* menu = gtk_menu_new();
 	bool selection = fCanvas->HasSelection();
-	auto add = [this, menu](const char* label, bool sensitive, int action) {
-		GtkWidget* item = gtk_menu_item_new_with_label(label);
+	auto add = [this, menu](const char* name, bool sensitive, int action) {
+		GtkWidget* item = NewMenuItem(_(name), name);
 		gtk_widget_set_sensitive(item, sensitive);
 		g_object_set_data(G_OBJECT(item), "action", GINT_TO_POINTER(action));
 		g_signal_connect(item, "activate", G_CALLBACK(
@@ -1051,13 +1116,13 @@ MainWindow::_SelectionMenu()
 		gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
 	};
 
-	add(_("Cut"), selection, 0);
-	add(_("Copy"), selection, 1);
-	add(_("Paste"), true, 2);
-	add(_("Delete"), selection, 3);
+	add(N_("Cut"), selection, 0);
+	add(N_("Copy"), selection, 1);
+	add(N_("Paste"), true, 2);
+	add(N_("Delete"), selection, 3);
 	gtk_menu_shell_append(GTK_MENU_SHELL(menu),
 		gtk_separator_menu_item_new());
-	add(_("Select all"), true, 4);
+	add(N_("Select all"), true, 4);
 	gtk_widget_show_all(menu);
 	gtk_menu_popup_at_pointer(GTK_MENU(menu), NULL);
 }
