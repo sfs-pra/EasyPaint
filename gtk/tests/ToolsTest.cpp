@@ -444,6 +444,46 @@ main()
 		CHECK(ImageIO::WithExtension("my.file", kPng) == "my.file.png");
 		CHECK(strcmp(ImageIO::kFileTypes[kGif].name, "GIF") == 0);
 
+		// A photo with an EXIF orientation (a phone held upright) opens
+		// turned the way it was taken. The JPEG gets an APP1 segment
+		// saying "rotate 90 degrees clockwise" (orientation 6).
+		{
+			Bitmap* wide = ImageIO::NewImage(16, 8);
+			ImageOps::FillRect(wide->Pixels(), 0, 0, 8, 8, kRed);
+			std::string jpegError;
+			CHECK(ImageIO::Save(wide, "obj/plain.jpg", &jpegError));
+			delete wide;
+			gchar* jpeg = NULL;
+			gsize jpegLength = 0;
+			g_file_get_contents("obj/plain.jpg", &jpeg, &jpegLength, NULL);
+			static const unsigned char kExif[] = {
+				0xff, 0xe1, 0x00, 0x22,				// APP1, 34 bytes
+				'E', 'x', 'i', 'f', 0, 0,
+				'I', 'I', 0x2a, 0x00, 8, 0, 0, 0,	// TIFF, IFD at 8
+				1, 0,								// one entry:
+				0x12, 0x01, 3, 0, 1, 0, 0, 0,		// orientation, short
+				6, 0, 0, 0,							// = 6
+				0, 0, 0, 0							// no next IFD
+			};
+			std::string rotated(jpeg, 2);
+			rotated.append((const char*)kExif, sizeof(kExif));
+			rotated.append(jpeg + 2, jpegLength - 2);
+			g_free(jpeg);
+			g_file_set_contents("obj/rotated.jpg", rotated.data(),
+				rotated.size(), NULL);
+			Bitmap* upright = ImageIO::Load("obj/rotated.jpg");
+			CHECK(upright != NULL);
+			if (upright != NULL) {
+				CHECK(upright->Width() == 8 && upright->Height() == 16);
+				// The red left half is now the top half.
+				uint32 top = upright->Pixels().At(4, 3);
+				uint32 bottom = upright->Pixels().At(4, 12);
+				CHECK(ImageOps::Red(top) > 200 && ImageOps::Green(top) < 60);
+				CHECK(ImageOps::Green(bottom) > 200);
+			}
+			delete upright;
+		}
+
 		// Too big for an icon: PNG under the .ico name, as in Haiku.
 		Bitmap* big = ImageIO::NewImage(300, 20);
 		std::string bigError;

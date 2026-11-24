@@ -132,8 +132,14 @@ Load(const char* path)
 	GdkPixbuf* pixbuf = gdk_pixbuf_new_from_file(path, NULL);
 	if (pixbuf == NULL)
 		return LoadWebP(path);
-	Bitmap* bitmap = FromPixbuf(pixbuf);
+	// A camera writes the photo as the sensor saw it and notes how the
+	// camera was held; turn it the way it was taken.
+	GdkPixbuf* oriented = gdk_pixbuf_apply_embedded_orientation(pixbuf);
 	g_object_unref(pixbuf);
+	if (oriented == NULL)
+		return NULL;
+	Bitmap* bitmap = FromPixbuf(oriented);
+	g_object_unref(oriented);
 	return bitmap;
 }
 
