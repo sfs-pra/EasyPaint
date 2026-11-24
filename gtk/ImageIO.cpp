@@ -415,7 +415,10 @@ SaveWithPixbuf(const Bitmap* bitmap, const char* path, const char* type,
 		return false;
 	}
 	GError* gerror = NULL;
-	bool saved = gdk_pixbuf_save(pixbuf, path, type, &gerror, NULL);
+	// gdk-pixbuf's JPEG default, 75, leaves rings around every edge.
+	bool saved = strcmp(type, "jpeg") == 0
+		? gdk_pixbuf_save(pixbuf, path, type, &gerror, "quality", "90", NULL)
+		: gdk_pixbuf_save(pixbuf, path, type, &gerror, NULL);
 	g_object_unref(pixbuf);
 	if (!saved) {
 		if (error != NULL)

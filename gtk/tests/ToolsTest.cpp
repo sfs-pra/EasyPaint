@@ -444,6 +444,45 @@ main()
 		CHECK(ImageIO::WithExtension("my.file", kPng) == "my.file.png");
 		CHECK(strcmp(ImageIO::kFileTypes[kGif].name, "GIF") == 0);
 
+		// JPEG keeps a photo close to the original: quality 90, not
+		// gdk-pixbuf's 75.
+		{
+			Bitmap* photo = ImageIO::NewImage(64, 64);
+			for (int32 y = 0; y < 64; y++) {
+				for (int32 x = 0; x < 64; x++) {
+					// A smooth sky with a dark frame across it, like a
+					// photo with a sharp edge.
+					bool frame = (x == 20 || x == 21 || y == 30 || y == 31);
+					photo->Pixels().At(x, y) = frame
+						? ImageOps::MakePixel(20, 20, 30)
+						: ImageOps::MakePixel(60 + x * 2, 120 + y, 220 - x);
+				}
+			}
+			std::string jpegError;
+			CHECK(ImageIO::Save(photo, "obj/quality.jpg", &jpegError));
+			Bitmap* back = ImageIO::Load("obj/quality.jpg");
+			CHECK(back != NULL);
+			if (back != NULL) {
+				double total = 0;
+				for (int32 y = 0; y < 64; y++) {
+					for (int32 x = 0; x < 64; x++) {
+						uint32 a = photo->Pixels().At(x, y);
+						uint32 b = back->Pixels().At(x, y);
+						total += abs((int)ImageOps::Red(a) - (int)ImageOps::Red(b))
+							+ abs((int)ImageOps::Green(a)
+								- (int)ImageOps::Green(b))
+							+ abs((int)ImageOps::Blue(a) - (int)ImageOps::Blue(b));
+					}
+				}
+				double average = total / (64 * 64 * 3);
+				fprintf(stderr, "JPEG average error: %.2f\n", average);
+				// 2.4 at quality 75, 1.8 at 90.
+				CHECK(average < 2.0);
+			}
+			delete back;
+			delete photo;
+		}
+
 		// A photo with an EXIF orientation (a phone held upright) opens
 		// turned the way it was taken. The JPEG gets an APP1 segment
 		// saying "rotate 90 degrees clockwise" (orientation 6).
