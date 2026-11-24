@@ -305,8 +305,27 @@ main()
 		CHECK(canvas.Pixels().At(5, 10) == kBlack);
 		canvas.SetZoom(100);
 		CHECK(canvas.Zoom() == 16);
-		canvas.SetZoom(0.01f);
+		canvas.SetZoom(0.001f);
+		CHECK(canvas.Zoom() == 0.02f);
+		// Zooming in and out goes to the next power of two, also from a
+		// fitted zoom.
+		canvas.SetZoom(0.3f);
+		canvas.ZoomIn();
+		CHECK(canvas.Zoom() == 0.5f);
+		canvas.SetZoom(0.3f);
+		canvas.ZoomOut();
 		CHECK(canvas.Zoom() == 0.25f);
+		canvas.SetZoom(1);
+		canvas.ZoomIn();
+		CHECK(canvas.Zoom() == 2);
+		canvas.ZoomOut();
+		canvas.ZoomOut();
+		CHECK(canvas.Zoom() == 0.5f);
+		// Fitting: the smaller ratio, never past 100 %, never under 2 %.
+		// The canvas grip takes 7 pixels.
+		CHECK(CanvasView::FitZoom(1000, 500, 507, 507) == 0.5f);
+		CHECK(CanvasView::FitZoom(100, 100, 800, 600) == 1);
+		CHECK(CanvasView::FitZoom(100000, 10, 500, 500) == 0.02f);
 	}
 	{
 		// The grip at the bottom right corner resizes the canvas; what

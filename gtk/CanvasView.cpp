@@ -19,7 +19,8 @@
 
 
 static const float kGripSize = 6;
-static const float kMinZoom = 0.25f;
+// 2 %, so a fitted 12 megapixel photo still fits a small window.
+static const float kMinZoom = 0.02f;
 static const float kMaxZoom = 16.0f;
 
 
@@ -651,14 +652,48 @@ CanvasView::SetZoom(float zoom, Point keepAt)
 void
 CanvasView::ZoomIn(Point keepAt)
 {
-	SetZoom(fZoom * 2, keepAt);
+	// To the next power of two, also from a fitted zoom such as 37 %.
+	SetZoom(exp2f(floorf(log2f(fZoom) + 1e-4f) + 1), keepAt);
 }
 
 
 void
 CanvasView::ZoomOut(Point keepAt)
 {
-	SetZoom(fZoom / 2, keepAt);
+	SetZoom(exp2f(ceilf(log2f(fZoom) - 1e-4f) - 1), keepAt);
+}
+
+
+float
+CanvasView::FitZoom(int32 width, int32 height, float areaWidth,
+	float areaHeight)
+{
+	if (width < 1 || height < 1)
+		return 1;
+	float zoom = std::min((areaWidth - kGripSize - 1) / width,
+		(areaHeight - kGripSize - 1) / height);
+	return std::min(std::max(zoom, kMinZoom), 1.0f);
+}
+
+
+bool
+CanvasView::FitsAtFullSize() const
+{
+	Rect visible = _VisibleRect();
+	return !visible.IsValid()
+		|| FitZoom(ImageWidth(), ImageHeight(), visible.Width() + 1,
+			visible.Height() + 1) >= 1;
+}
+
+
+void
+CanvasView::ZoomToFit()
+{
+	Rect visible = _VisibleRect();
+	if (!visible.IsValid())
+		return;
+	SetZoom(FitZoom(ImageWidth(), ImageHeight(), visible.Width() + 1,
+		visible.Height() + 1), Point(0, 0));
 }
 
 

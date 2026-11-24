@@ -318,3 +318,6 @@ msgstr "Заменить"
 
 msgid "JPEG files are not saved automatically: every save loses some quality."
 msgstr "Файлы JPEG не сохраняются автоматически: каждое сохранение снижает качество."
+
+msgid "Fit to window"
+msgstr "Вписать в окно"

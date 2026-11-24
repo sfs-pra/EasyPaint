@@ -381,6 +381,20 @@ SelfTest()
 		CHECK(App::Windows().size() == 1);
 	}
 
+	// A picture bigger than the window opens fitted into it.
+	App::NewImage(3000, 2000);
+	Pump(300);
+	CHECK(App::Windows().size() == 2);
+	if (App::Windows().size() == 2) {
+		MainWindow* big = App::Windows()[1];
+		fprintf(stderr, "fitted zoom: %g\n", big->Canvas()->Zoom());
+		CHECK(big->Canvas()->Zoom() < 1);
+		big->Canvas()->SetZoom(1);
+		CHECK(big->ActivateMenu("Fit to window"));
+		CHECK(big->Canvas()->Zoom() < 1);
+		gtk_widget_destroy(big->Window());
+		Pump();
+	}
 	while (canvas->CanUndo())
 		canvas->Undo();
 	CHECK(!canvas->CanUndo());

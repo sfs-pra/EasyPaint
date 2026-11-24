@@ -103,6 +103,15 @@ public:
 									= Point(-1, -1));
 			void				ZoomIn(Point keepAt = Point(-1, -1));
 			void				ZoomOut(Point keepAt = Point(-1, -1));
+			// The whole image in what the scrolled window shows, at most
+			// at 100 %.
+			void				ZoomToFit();
+			// The zoom that fits a width x height image into an area of
+			// the scrolled window, the canvas grip included.
+	static	float				FitZoom(int32 width, int32 height,
+									float areaWidth, float areaHeight);
+			// True if the whole image fits at 100 %.
+			bool				FitsAtFullSize() const;
 
 	// Coordinates: "view" is the widget, in pixels from its top left.
 			Point				ToImage(Point viewPoint) const;

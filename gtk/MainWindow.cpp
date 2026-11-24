@@ -140,6 +140,7 @@ const struct {
 	{ "Rotate counter-clockwise", "object-rotate-left" },
 	{ "Zoom in", "zoom-in" },
 	{ "Zoom out", "zoom-out" },
+	{ "Fit to window", "zoom-fit-best" },
 	{ "100%", "zoom-original" },
 	{ "About EasyPaint…", "help-about" }
 };
@@ -370,6 +371,15 @@ MainWindow::MainWindow(GtkApplication* application, Bitmap* image,
 			delete (MainWindow*)self;
 		}), this);
 
+	// A picture bigger than the window opens fitted into it; how big the
+	// window is, it only knows once it is laid out.
+	g_signal_connect(fScroller, "size-allocate", G_CALLBACK(
+		+[](GtkWidget* scroller, GdkRectangle*, gpointer self) {
+			MainWindow* window = (MainWindow*)self;
+			g_signal_handlers_disconnect_by_data(scroller, self);
+			if (!window->fCanvas->FitsAtFullSize())
+				window->fCanvas->ZoomToFit();
+		}), this);
 	_UpdateTitle();
 	_UpdateStatus();
 	_UpdateMenus();
@@ -609,6 +619,9 @@ MainWindow::_BuildMenuBar()
 		this, fMenuItems, fAccelGroup, GDK_KEY_minus, GDK_CONTROL_MASK);
 	gtk_widget_add_accelerator(zoomOut, "activate", fAccelGroup,
 		GDK_KEY_KP_Subtract, GDK_CONTROL_MASK, GTK_ACCEL_VISIBLE);
+	AddItem(menu, _("Fit to window"), "Fit to window", activate, this,
+		fMenuItems, fAccelGroup, GDK_KEY_f,
+		(GdkModifierType)(GDK_CONTROL_MASK | GDK_SHIFT_MASK));
 	AddSeparator(menu);
 	for (const auto& zoom : kZooms) {
 		AddItem(menu, zoom.label, zoom.label, activate, this, fMenuItems,
@@ -675,6 +688,8 @@ MainWindow::_Activate(const char* name)
 		fCanvas->ZoomIn();
 	else if (strcmp(name, "Zoom out") == 0)
 		fCanvas->ZoomOut();
+	else if (strcmp(name, "Fit to window") == 0)
+		fCanvas->ZoomToFit();
 	else if (strcmp(name, "About EasyPaint…") == 0)
 		_About();
 	else {
@@ -1238,7 +1253,8 @@ MainWindow::_UpdateStatus()
 	gtk_label_set_text(GTK_LABEL(fSizeLabel), size);
 	g_free(size);
 
-	gchar* zoom = g_strdup_printf("%g%%", fCanvas->Zoom() * 100);
+	// Whole percents: a fitted zoom isn't a round number.
+	gchar* zoom = g_strdup_printf("%.0f%%", fCanvas->Zoom() * 100);
 	gtk_label_set_text(GTK_LABEL(fZoomLabel), zoom);
 	g_free(zoom);
 }
