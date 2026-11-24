@@ -34,6 +34,10 @@ public:
 			GtkWidget*			Window() const { return fWindow; }
 			CanvasView*			Canvas() const { return fCanvas; }
 			ToolBox*			ToolPanel() const { return fToolBox; }
+			// What the status bar says about the selection.
+			const char*			SelectionStatus() const
+									{ return gtk_label_get_text(
+										GTK_LABEL(fSelectionLabel)); }
 			PaletteBar*			Palette() const { return fPalette; }
 			const char*			Path() const { return fPath.c_str(); }
 			bool				HasTextWindow() const
@@ -70,6 +74,7 @@ private:
 			void				_SetSensitive(const char* label, bool sensitive);
 			void				_UpdateTitle();
 			void				_UpdateStatus();
+			void				_UpdateSelectionStatus();
 
 			void				_New();
 			void				_Open();
@@ -104,6 +109,7 @@ private:
 
 			GtkWidget*			fSizeLabel;
 			GtkWidget*			fPositionLabel;
+			GtkWidget*			fSelectionLabel;
 			GtkWidget*			fZoomLabel;
 			GtkWidget*			fColorSwatch;
 			GtkWidget*			fRgbLabel;

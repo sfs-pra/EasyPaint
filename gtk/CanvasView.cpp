@@ -459,6 +459,13 @@ CanvasView::HasSelection() const
 }
 
 
+Rect
+CanvasView::SelectionRect() const
+{
+	return HasSelection() ? fSelectionTool->Bounds() : Rect();
+}
+
+
 void
 CanvasView::Cut()
 {

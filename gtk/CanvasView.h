@@ -81,6 +81,9 @@ public:
 
 	// Selection and clipboard
 			bool				HasSelection() const;
+			// The selection in image pixels, also while it is dragged
+			// out; invalid if there is none.
+			Rect				SelectionRect() const;
 			void				Cut();
 			void				Copy();
 			void				Paste();

@@ -324,3 +324,7 @@ msgstr "Вписать в окно"
 
 msgid "Recent files"
 msgstr "Недавние файлы"
+
+#, c-format
+msgid "Selection: %d x %d"
+msgstr "Выделение: %d x %d"

@@ -207,6 +207,7 @@ public:
 	virtual	GdkCursor*		Cursor(Point viewPoint);
 
 			bool				HasSelection() const { return fHasRect; }
+			Rect				Bounds() const { return _Rect(); }
 			void				Copy();
 			void				Delete();
 			void				Paste(Bitmap* bitmap, Point where);

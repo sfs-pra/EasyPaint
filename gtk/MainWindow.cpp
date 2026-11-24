@@ -301,6 +301,8 @@ MainWindow::MainWindow(GtkApplication* application, Bitmap* image,
 			: g_strdup("");
 		gtk_label_set_text(GTK_LABEL(fPositionLabel), text);
 		g_free(text);
+		// While a selection is dragged out, its size follows the pointer.
+		_UpdateSelectionStatus();
 
 		fHasPointerColor = inside && hasColor;
 		if (fHasPointerColor) {
@@ -1266,6 +1268,7 @@ MainWindow::_BuildStatusBar()
 {
 	fSizeLabel = gtk_label_new("");
 	fPositionLabel = gtk_label_new("");
+	fSelectionLabel = gtk_label_new("");
 	fZoomLabel = gtk_label_new("");
 	// Wide enough that the labels after them don't jump about.
 	gtk_label_set_width_chars(GTK_LABEL(fSizeLabel), 11);
@@ -1285,6 +1288,7 @@ MainWindow::_BuildStatusBar()
 	g_object_set(bar, "margin", 4, NULL);
 	gtk_box_pack_start(GTK_BOX(bar), fSizeLabel, FALSE, FALSE, 0);
 	gtk_box_pack_start(GTK_BOX(bar), fPositionLabel, FALSE, FALSE, 0);
+	gtk_box_pack_start(GTK_BOX(bar), fSelectionLabel, FALSE, FALSE, 0);
 	gtk_box_pack_start(GTK_BOX(bar), fZoomLabel, FALSE, FALSE, 0);
 	gtk_box_pack_end(GTK_BOX(bar), fRgbLabel, FALSE, FALSE, 0);
 	gtk_box_pack_end(GTK_BOX(bar), fColorSwatch, FALSE, FALSE, 0);
@@ -1317,4 +1321,20 @@ MainWindow::_UpdateStatus()
 	gchar* zoom = g_strdup_printf("%.0f%%", fCanvas->Zoom() * 100);
 	gtk_label_set_text(GTK_LABEL(fZoomLabel), zoom);
 	g_free(zoom);
+	_UpdateSelectionStatus();
+}
+
+
+void
+MainWindow::_UpdateSelectionStatus()
+{
+	Rect selection = fCanvas->SelectionRect();
+	if (!selection.IsValid()) {
+		gtk_label_set_text(GTK_LABEL(fSelectionLabel), "");
+		return;
+	}
+	gchar* text = g_strdup_printf(_("Selection: %d x %d"),
+		selection.IntegerWidth() + 1, selection.IntegerHeight() + 1);
+	gtk_label_set_text(GTK_LABEL(fSelectionLabel), text);
+	g_free(text);
 }

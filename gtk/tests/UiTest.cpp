@@ -234,6 +234,17 @@ SelfTest()
 	canvas->SetZoom(1);
 	Pump();
 
+	// The status bar shows the selection's size while it is dragged out
+	// and as long as it is there.
+	App::SetTool(TOOL_SELECTION);
+	canvas->MouseDown(Point(10, 10), B_PRIMARY_MOUSE_BUTTON);
+	canvas->MouseMoved(Point(59, 29), true);
+	CHECK(strcmp(window->SelectionStatus(), "Selection: 50 x 20") == 0);
+	canvas->MouseUp(Point(59, 29));
+	CHECK(strcmp(window->SelectionStatus(), "Selection: 50 x 20") == 0);
+	App::SetTool(TOOL_PEN);
+	CHECK(window->SelectionStatus()[0] == '\0');
+
 	// File saving and reopening, including a quiet failure.
 	// Changes not yet saved show as "*" before the name.
 	CHECK(canvas->IsModified());
