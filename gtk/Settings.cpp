@@ -31,6 +31,7 @@ Settings::Settings()
 	fBaseWidth(400),
 	fBaseHeight(300),
 	fHistoryDepth(40),
+	fHistoryMemory(512),
 	fAutoSave(false),
 	fAutoSaveInterval(300),
 	fAskCanvasSize(true),
@@ -82,6 +83,7 @@ Settings::Load()
 		ReadInt(file, "base_width", fBaseWidth, 1);
 		ReadInt(file, "base_height", fBaseHeight, 1);
 		ReadInt(file, "history_depth", fHistoryDepth, 1);
+		ReadInt(file, "history_memory_mb", fHistoryMemory, 16);
 		ReadBool(file, "autosave", fAutoSave);
 		ReadInt(file, "autosave_interval", fAutoSaveInterval, 1);
 		ReadBool(file, "ask_canvas_size", fAskCanvasSize);
@@ -105,6 +107,7 @@ Settings::Save()
 	g_key_file_set_integer(file, kGroup, "base_width", fBaseWidth);
 	g_key_file_set_integer(file, kGroup, "base_height", fBaseHeight);
 	g_key_file_set_integer(file, kGroup, "history_depth", fHistoryDepth);
+	g_key_file_set_integer(file, kGroup, "history_memory_mb", fHistoryMemory);
 	g_key_file_set_boolean(file, kGroup, "autosave", fAutoSave);
 	g_key_file_set_integer(file, kGroup, "autosave_interval",
 		fAutoSaveInterval);
@@ -173,6 +176,13 @@ void
 Settings::SetHistoryDepth(int32 depth)
 {
 	fHistoryDepth = depth;
+}
+
+
+void
+Settings::SetHistoryMemory(int32 megabytes)
+{
+	fHistoryMemory = megabytes;
 }
 
 

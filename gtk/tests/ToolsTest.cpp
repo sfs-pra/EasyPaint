@@ -123,6 +123,32 @@ main()
 		CHECK(Count(canvas, kRed) == 0);
 	}
 	{
+		// The undo history keeps to its memory limit as well as to its
+		// number of steps, but always keeps the last step.
+		Reset();
+		gSettings->SetHistoryMemory(16);	// MB; each copy below is 4 MB
+		CanvasView canvas(ImageIO::NewImage(1000, 1000));
+		gSettings->SetTool(TOOL_PEN);
+		for (int i = 0; i < 10; i++)
+			Drag(canvas, Point(i, 5), Point(i, 5), B_PRIMARY_MOUSE_BUTTON);
+		int steps = 0;
+		while (canvas.CanUndo()) {
+			canvas.Undo();
+			steps++;
+		}
+		CHECK(steps == 4);
+
+		CanvasView huge(ImageIO::NewImage(3000, 2000));	// 24 MB
+		Drag(huge, Point(5, 5), Point(5, 5), B_PRIMARY_MOUSE_BUTTON);
+		Drag(huge, Point(9, 5), Point(9, 5), B_PRIMARY_MOUSE_BUTTON);
+		steps = 0;
+		while (huge.CanUndo()) {
+			huge.Undo();
+			steps++;
+		}
+		CHECK(steps == 1);
+	}
+	{
 		// Line: only the last position of the drag stays.
 		Reset();
 		CanvasView canvas(ImageIO::NewImage(40, 30));

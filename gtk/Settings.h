@@ -40,6 +40,11 @@ public:
 			void				SetBaseSize(int32 width, int32 height);
 			int32				HistoryDepth() const { return fHistoryDepth; }
 			void				SetHistoryDepth(int32 depth);
+			// What the undo history may hold, in megabytes: 40 copies of
+			// a 12 megapixel photo would take 1.9 GB.
+			int32				HistoryMemory() const
+									{ return fHistoryMemory; }
+			void				SetHistoryMemory(int32 megabytes);
 			bool				AutoSave() const { return fAutoSave; }
 			int32				AutoSaveInterval() const
 									{ return fAutoSaveInterval; }
@@ -65,6 +70,7 @@ private:
 			int32				fBaseWidth;
 			int32				fBaseHeight;
 			int32				fHistoryDepth;
+			int32				fHistoryMemory;
 			bool				fAutoSave;
 			int32				fAutoSaveInterval;
 			bool				fAskCanvasSize;

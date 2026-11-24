@@ -363,8 +363,18 @@ void
 CanvasView::_TrimHistory(std::deque<Bitmap*>& history)
 {
 	size_t depth = std::max(gSettings->HistoryDepth(), (int32)1);
-	while (history.size() > depth) {
-		delete history.front();
+	size_t limit = (size_t)std::max(gSettings->HistoryMemory(), (int32)1)
+		* 1024 * 1024;
+	size_t bytes = 0;
+	for (Bitmap* bitmap : history)
+		bytes += (size_t)bitmap->Width() * bitmap->Height() * 4;
+	// The oldest steps go first; the last one stays even if it alone is
+	// over the limit, or there would be no undo at all.
+	while (history.size() > depth
+		|| (history.size() > 1 && bytes > limit)) {
+		Bitmap* oldest = history.front();
+		bytes -= (size_t)oldest->Width() * oldest->Height() * 4;
+		delete oldest;
 		history.pop_front();
 	}
 }
