@@ -20,6 +20,7 @@
 #include "ImageOps.h"
 
 typedef struct _GtkWidget GtkWidget;
+typedef struct _GtkAdjustment GtkAdjustment;
 class Painter;
 class Tool;
 class SelectionTool;
@@ -126,6 +127,13 @@ public:
 			void				MouseUp(Point where);
 			// keyval: a GDK_KEY_ value. True if the key was used.
 			bool				KeyDown(uint32 keyval);
+			bool				KeyUp(uint32 keyval);
+			// Moving the picture with the middle button or Space and the
+			// left one. Points are on the screen: the widget moves under
+			// the pointer as the picture scrolls.
+			void				BeginPan(Point screen);
+			void				PanTo(Point screen);
+			void				EndPan();
 			void				Draw(cairo_t* context);
 
 private:
@@ -136,6 +144,10 @@ private:
 			bool				_InCanvasGrip(Point viewPoint) const;
 			// The part of the widget the scrolled window shows.
 			Rect				_VisibleRect() const;
+			// The scroll bars' adjustments; false if not in a scrolled
+			// window.
+			bool				_Adjustments(GtkAdjustment** horizontal,
+									GtkAdjustment** vertical) const;
 			void				_UpdateWidgetSize();
 			void				_SetCursorFor(Point viewPoint);
 			void				_TrimHistory(std::deque<Bitmap*>& history);
@@ -168,6 +180,13 @@ private:
 			// Where to scroll once the widget has its new size.
 			bool				fHasPendingScroll;
 			Point				fPendingScroll;
+
+			bool				fSpaceDown;
+			bool				fPanning;
+			Point				fPanOrigin;		// on the screen
+			Point				fPanScroll;		// the scroll bars then
+			// Ctrl and a touchpad: the part of a zoom step not made yet.
+			double				fZoomScroll;
 };
 
 #endif	// CANVAS_VIEW_H

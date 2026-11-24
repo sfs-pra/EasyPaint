@@ -37,7 +37,10 @@ CanvasView::CanvasView(Bitmap* image)
 	fResizingCanvas(false),
 	fResizeOriginal(NULL),
 	fLastPointer(-1, -1),
-	fHasPendingScroll(false)
+	fHasPendingScroll(false),
+	fSpaceDown(false),
+	fPanning(false),
+	fZoomScroll(0)
 {
 	fSelectionTool = new SelectionTool(this);
 	fTextTool = new TextTool(this);
@@ -108,7 +111,8 @@ CanvasView::Widget()
 	gtk_widget_set_can_focus(fWidget, TRUE);
 	gtk_widget_add_events(fWidget, GDK_BUTTON_PRESS_MASK
 		| GDK_BUTTON_RELEASE_MASK | GDK_POINTER_MOTION_MASK
-		| GDK_LEAVE_NOTIFY_MASK | GDK_KEY_PRESS_MASK);
+		| GDK_LEAVE_NOTIFY_MASK | GDK_KEY_PRESS_MASK | GDK_KEY_RELEASE_MASK
+		| GDK_FOCUS_CHANGE_MASK | GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK);
 
 	g_signal_connect(fWidget, "draw", G_CALLBACK(
 		+[](GtkWidget*, cairo_t* context, gpointer self) -> gboolean {
@@ -121,6 +125,16 @@ CanvasView::Widget()
 			// A double click also arrives as two plain presses.
 			if (event->type != GDK_BUTTON_PRESS)
 				return TRUE;
+			// The middle button, or the left one with Space held, moves
+			// the picture instead of drawing.
+			if (self->fPressedButton == 0
+				&& (event->button == GDK_BUTTON_MIDDLE
+					|| (event->button == GDK_BUTTON_PRIMARY
+						&& self->fSpaceDown))) {
+				self->fPressedButton = event->button;
+				self->BeginPan(Point(event->x_root, event->y_root));
+				return TRUE;
+			}
 			uint32 buttons = ButtonFor(event->button);
 			if (buttons == 0 || self->fPressedButton != 0)
 				return TRUE;
@@ -139,12 +153,20 @@ CanvasView::Widget()
 			if (event->button != self->fPressedButton)
 				return TRUE;
 			self->fPressedButton = 0;
+			if (self->fPanning) {
+				self->EndPan();
+				return TRUE;
+			}
 			self->MouseUp(Point(event->x, event->y));
 			return TRUE;
 		}), this);
 	g_signal_connect(fWidget, "motion-notify-event", G_CALLBACK(
 		+[](GtkWidget*, GdkEventMotion* event, gpointer data) -> gboolean {
 			CanvasView* self = (CanvasView*)data;
+			if (self->fPanning) {
+				self->PanTo(Point(event->x_root, event->y_root));
+				return TRUE;
+			}
 			self->MouseMoved(Point(event->x, event->y),
 				self->fPressedButton != 0);
 			return TRUE;
@@ -157,6 +179,40 @@ CanvasView::Widget()
 	g_signal_connect(fWidget, "key-press-event", G_CALLBACK(
 		+[](GtkWidget*, GdkEventKey* event, gpointer self) -> gboolean {
 			return ((CanvasView*)self)->KeyDown(event->keyval);
+		}), this);
+	g_signal_connect(fWidget, "key-release-event", G_CALLBACK(
+		+[](GtkWidget*, GdkEventKey* event, gpointer self) -> gboolean {
+			return ((CanvasView*)self)->KeyUp(event->keyval);
+		}), this);
+	// Space let go in another window must not stay held here.
+	g_signal_connect(fWidget, "focus-out-event", G_CALLBACK(
+		+[](GtkWidget*, GdkEventFocus*, gpointer self) -> gboolean {
+			((CanvasView*)self)->KeyUp(GDK_KEY_space);
+			return FALSE;
+		}), this);
+	g_signal_connect(fWidget, "scroll-event", G_CALLBACK(
+		+[](GtkWidget*, GdkEventScroll* event, gpointer data) -> gboolean {
+			CanvasView* self = (CanvasView*)data;
+			// Without Ctrl the scrolled window scrolls the picture.
+			if ((event->state & GDK_CONTROL_MASK) == 0)
+				return FALSE;
+			double steps = 0;
+			if (event->direction == GDK_SCROLL_UP)
+				steps = -1;
+			else if (event->direction == GDK_SCROLL_DOWN)
+				steps = 1;
+			else if (event->direction == GDK_SCROLL_SMOOTH) {
+				// A touchpad sends fractions of a step.
+				self->fZoomScroll += event->delta_y;
+				steps = trunc(self->fZoomScroll);
+				self->fZoomScroll -= steps;
+			}
+			Point where(event->x, event->y);
+			for (; steps < 0; steps++)
+				self->ZoomIn(where);
+			for (; steps > 0; steps--)
+				self->ZoomOut(where);
+			return TRUE;
 		}), this);
 	g_signal_connect(fWidget, "realize", G_CALLBACK(
 		+[](GtkWidget*, gpointer self) {
@@ -798,8 +854,64 @@ CanvasView::KeyDown(uint32 keyval)
 		case GDK_KEY_Escape:
 			FinishTools();
 			return true;
+		case GDK_KEY_space:
+			// Held, it turns the left button into a hand.
+			if (!fSpaceDown) {
+				fSpaceDown = true;
+				UpdateCursor();
+			}
+			return true;
 	}
 	return false;
+}
+
+
+bool
+CanvasView::KeyUp(uint32 keyval)
+{
+	if (keyval != GDK_KEY_space || !fSpaceDown)
+		return false;
+	fSpaceDown = false;
+	UpdateCursor();
+	return true;
+}
+
+
+void
+CanvasView::BeginPan(Point screen)
+{
+	GtkAdjustment* horizontal;
+	GtkAdjustment* vertical;
+	if (!_Adjustments(&horizontal, &vertical))
+		return;
+	fPanning = true;
+	fPanOrigin = screen;
+	fPanScroll = Point(gtk_adjustment_get_value(horizontal),
+		gtk_adjustment_get_value(vertical));
+	UpdateCursor();
+}
+
+
+void
+CanvasView::PanTo(Point screen)
+{
+	GtkAdjustment* horizontal;
+	GtkAdjustment* vertical;
+	if (!fPanning || !_Adjustments(&horizontal, &vertical))
+		return;
+	// The adjustments keep the values within the picture.
+	gtk_adjustment_set_value(horizontal,
+		fPanScroll.x - (screen.x - fPanOrigin.x));
+	gtk_adjustment_set_value(vertical,
+		fPanScroll.y - (screen.y - fPanOrigin.y));
+}
+
+
+void
+CanvasView::EndPan()
+{
+	fPanning = false;
+	UpdateCursor();
 }
 
 
@@ -894,19 +1006,31 @@ CanvasView::_InCanvasGrip(Point viewPoint) const
 Rect
 CanvasView::_VisibleRect() const
 {
-	GtkWidget* scroller = fWidget == NULL ? NULL
-		: gtk_widget_get_ancestor(fWidget, GTK_TYPE_SCROLLED_WINDOW);
-	if (scroller == NULL)
+	GtkAdjustment* horizontal;
+	GtkAdjustment* vertical;
+	if (!_Adjustments(&horizontal, &vertical))
 		return Rect();
-	GtkAdjustment* horizontal = gtk_scrolled_window_get_hadjustment(
-		GTK_SCROLLED_WINDOW(scroller));
-	GtkAdjustment* vertical = gtk_scrolled_window_get_vadjustment(
-		GTK_SCROLLED_WINDOW(scroller));
 	float left = gtk_adjustment_get_value(horizontal);
 	float top = gtk_adjustment_get_value(vertical);
 	return Rect(left, top,
 		left + gtk_adjustment_get_page_size(horizontal) - 1,
 		top + gtk_adjustment_get_page_size(vertical) - 1);
+}
+
+
+bool
+CanvasView::_Adjustments(GtkAdjustment** horizontal,
+	GtkAdjustment** vertical) const
+{
+	GtkWidget* scroller = fWidget == NULL ? NULL
+		: gtk_widget_get_ancestor(fWidget, GTK_TYPE_SCROLLED_WINDOW);
+	if (scroller == NULL)
+		return false;
+	*horizontal = gtk_scrolled_window_get_hadjustment(
+		GTK_SCROLLED_WINDOW(scroller));
+	*vertical = gtk_scrolled_window_get_vadjustment(
+		GTK_SCROLLED_WINDOW(scroller));
+	return true;
 }
 
 
@@ -929,6 +1053,10 @@ CanvasView::_SetCursorFor(Point viewPoint)
 	GdkWindow* window = gtk_widget_get_window(fWidget);
 	if (window == NULL)
 		return;
+	if (fPanning || fSpaceDown) {
+		gdk_window_set_cursor(window, Cursors::System(Cursors::CURSOR_MOVE));
+		return;
+	}
 	if (fResizingCanvas || (viewPoint.x >= 0 && _InCanvasGrip(viewPoint))) {
 		gdk_window_set_cursor(window,
 			Cursors::System(Cursors::CURSOR_RESIZE));

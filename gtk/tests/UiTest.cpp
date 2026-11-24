@@ -187,6 +187,50 @@ SelfTest()
 	canvas->SetZoom(4, Point(100, 60));
 	Pump();
 	CHECK(canvas->Zoom() == 4);
+	{
+		// The middle button (or Space and the left one) moves the
+		// picture with the pointer.
+		GtkScrolledWindow* scroller = GTK_SCROLLED_WINDOW(
+			gtk_widget_get_ancestor(canvas->Widget(),
+				GTK_TYPE_SCROLLED_WINDOW));
+		GtkAdjustment* horizontal = gtk_scrolled_window_get_hadjustment(
+			scroller);
+		GtkAdjustment* vertical = gtk_scrolled_window_get_vadjustment(
+			scroller);
+		gtk_adjustment_set_value(horizontal, 100);
+		gtk_adjustment_set_value(vertical, 100);
+		canvas->BeginPan(Point(500, 400));
+		canvas->PanTo(Point(450, 370));
+		canvas->EndPan();
+		CHECK(gtk_adjustment_get_value(horizontal) == 150);
+		CHECK(gtk_adjustment_get_value(vertical) == 130);
+		CHECK(canvas->KeyDown(GDK_KEY_space));
+		CHECK(canvas->KeyUp(GDK_KEY_space));
+		CHECK(!canvas->KeyUp(GDK_KEY_space));
+
+		// Ctrl and the mouse wheel zoom; the wheel alone scrolls.
+		GdkSeat* seat = gdk_display_get_default_seat(
+			gtk_widget_get_display(canvas->Widget()));
+		auto wheel = [&](GdkScrollDirection direction, guint state) {
+			GdkEvent* event = gdk_event_new(GDK_SCROLL);
+			event->scroll.window = GDK_WINDOW(g_object_ref(
+				gtk_widget_get_window(canvas->Widget())));
+			event->scroll.direction = direction;
+			event->scroll.state = state;
+			event->scroll.x = 200;
+			event->scroll.y = 150;
+			gdk_event_set_device(event, gdk_seat_get_pointer(seat));
+			gtk_widget_event(canvas->Widget(), event);
+			gdk_event_free(event);
+			Pump(50);
+		};
+		wheel(GDK_SCROLL_UP, GDK_CONTROL_MASK);
+		CHECK(canvas->Zoom() == 8);
+		wheel(GDK_SCROLL_DOWN, GDK_CONTROL_MASK);
+		CHECK(canvas->Zoom() == 4);
+		wheel(GDK_SCROLL_UP, 0);
+		CHECK(canvas->Zoom() == 4);
+	}
 	canvas->SetZoom(1);
 	Pump();
 
