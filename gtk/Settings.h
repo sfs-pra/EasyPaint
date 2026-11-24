@@ -33,6 +33,11 @@ public:
 			// A Pango font description, such as "Sans 12"
 			const char*			TextFont() const { return fTextFont.c_str(); }
 			void				SetTextFont(const char* font);
+			// Where the last image was opened or saved through a dialog;
+			// empty before the first time.
+			const char*			LastFolder() const
+									{ return fLastFolder.c_str(); }
+			void				SetLastFolder(const char* folder);
 
 			// Preferences
 			int32				BaseWidth() const { return fBaseWidth; }
@@ -66,6 +71,7 @@ private:
 			tool_id				fTool;
 			tool_id				fPreviousTool;
 			std::string			fTextFont;
+			std::string			fLastFolder;
 
 			int32				fBaseWidth;
 			int32				fBaseHeight;

@@ -94,6 +94,11 @@ Settings::Load()
 		if (font != NULL && font[0] != '\0')
 			fTextFont = font;
 		g_free(font);
+		gchar* folder = g_key_file_get_string(file, kGroup, "last_folder",
+			NULL);
+		if (folder != NULL)
+			fLastFolder = folder;
+		g_free(folder);
 	}
 	g_key_file_free(file);
 	return loaded;
@@ -117,6 +122,7 @@ Settings::Save()
 	g_key_file_set_integer(file, kGroup, "window_width", fWindowWidth);
 	g_key_file_set_integer(file, kGroup, "window_height", fWindowHeight);
 	g_key_file_set_string(file, kGroup, "text_font", fTextFont.c_str());
+	g_key_file_set_string(file, kGroup, "last_folder", fLastFolder.c_str());
 
 	gchar* path = SettingsPath();
 	gchar* directory = g_path_get_dirname(path);
@@ -161,6 +167,13 @@ void
 Settings::SetTextFont(const char* font)
 {
 	fTextFont = font;
+}
+
+
+void
+Settings::SetLastFolder(const char* folder)
+{
+	fLastFolder = folder;
 }
 
 

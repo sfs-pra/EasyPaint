@@ -65,6 +65,15 @@ static const struct {
 	{ "1600%", 16.0f }
 };
 
+// The next Open and Save as start in the folder of this file.
+static void
+RememberFolder(const char* path)
+{
+	gchar* folder = g_path_get_dirname(path);
+	gSettings->SetLastFolder(folder);
+	g_free(folder);
+}
+
 static GtkPageSetup* sPageSetup = NULL;
 static GtkPrintSettings* sPrintSettings = NULL;
 
@@ -752,6 +761,11 @@ MainWindow::_Open()
 		_("EasyPaint: Open image"), GTK_WINDOW(fWindow),
 		GTK_FILE_CHOOSER_ACTION_OPEN, NULL, NULL);
 	gtk_file_chooser_set_select_multiple(GTK_FILE_CHOOSER(dialog), TRUE);
+	// Where the last image came from or went to, also in an earlier run.
+	if (gSettings->LastFolder()[0] != '\0') {
+		gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(dialog),
+			gSettings->LastFolder());
+	}
 	GtkFileFilter* filter = gtk_file_filter_new();
 	gtk_file_filter_set_name(filter, _("Images"));
 	gtk_file_filter_add_pixbuf_formats(filter);
@@ -766,6 +780,7 @@ MainWindow::_Open()
 		GSList* files = gtk_file_chooser_get_filenames(
 			GTK_FILE_CHOOSER(dialog));
 		for (GSList* link = files; link != NULL; link = link->next) {
+			RememberFolder((const char*)link->data);
 			App::OpenFile((const char*)link->data);
 			g_free(link->data);
 		}
@@ -799,7 +814,10 @@ MainWindow::_SaveAs()
 		g_free(typed);
 		gtk_widget_destroy(dialog);
 		if (!path.empty() && (!renamed || _ConfirmReplace(path.c_str())))
-			SaveTo(path.c_str());
+		if (!path.empty() && (!renamed || _ConfirmReplace(path.c_str()))
+			&& SaveTo(path.c_str())) {
+			RememberFolder(path.c_str());
+		}
 		return;
 	}
 	gtk_widget_destroy(dialog);
@@ -822,9 +840,11 @@ MainWindow::NewSaveDialog(GtkWindow* parent, const char* path)
 	gtk_file_chooser_set_do_overwrite_confirmation(chooser, TRUE);
 
 	std::string name;
-	if (path == NULL || path[0] == '\0')
+	if (path == NULL || path[0] == '\0') {
 		name = std::string(_("Untitled image")) + ".png";
-	else {
+		if (gSettings->LastFolder()[0] != '\0')
+			gtk_file_chooser_set_current_folder(chooser, gSettings->LastFolder());
+	} else {
 		gchar* folder = g_path_get_dirname(path);
 		gtk_file_chooser_set_current_folder(chooser, folder);
 		g_free(folder);

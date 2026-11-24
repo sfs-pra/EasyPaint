@@ -356,11 +356,25 @@ SelfTest()
 		g_slist_free(filters);
 		gtk_widget_destroy(save);
 
-		// A new image starts as PNG.
+		// A new image starts as PNG, in the folder used last.
+		// Not the current folder, where the dialog would start anyway.
+		gchar* current_dir = g_get_current_dir();
+		gchar* here = g_build_filename(current_dir, "obj", NULL);
+		g_free(current_dir);
+		gSettings->SetLastFolder(here);
 		save = MainWindow::NewSaveDialog(GTK_WINDOW(window->Window()), "");
 		current = gtk_file_chooser_get_filter(GTK_FILE_CHOOSER(save));
 		CHECK(current != NULL && strncmp(gtk_file_filter_get_name(current),
 			"PNG", 3) == 0);
+		// The dialog takes the folder once it is shown.
+		gtk_widget_show(save);
+		Pump();
+		gchar* folder = gtk_file_chooser_get_current_folder(
+			GTK_FILE_CHOOSER(save));
+		fprintf(stderr, "save folder: %s (want %s)\n", folder, here);
+		CHECK(folder != NULL && strcmp(folder, here) == 0);
+		g_free(folder);
+		g_free(here);
 		gtk_widget_destroy(save);
 	}
 
