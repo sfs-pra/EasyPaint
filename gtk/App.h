@@ -29,6 +29,9 @@ void	SettingsChanged();
 // file isn't an image.
 void	NewImage(int32 width, int32 height);
 bool	OpenFile(const char* path);
+// Puts the file on the desktop's list of recent files, which File > Recent
+// files shows.
+void	AddRecent(const char* path);
 
 // Called by a window as it goes away.
 void	WindowClosed(MainWindow* window);

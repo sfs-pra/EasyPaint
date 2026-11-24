@@ -73,6 +73,7 @@ private:
 
 			void				_New();
 			void				_Open();
+			void				_AddRecentMenu(GtkWidget* fileMenu);
 			void				_Save();
 			void				_SaveAs();
 			bool				_ConfirmReplace(const char* path);

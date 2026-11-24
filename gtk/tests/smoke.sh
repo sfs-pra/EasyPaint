@@ -32,10 +32,12 @@ fi
 
 mkdir -p obj
 unset WAYLAND_DISPLAY
-# Its own settings and its own instance, not the user's.
+# Its own settings, its own list of recent files and its own instance, not
+# the user's.
 unset DBUS_SESSION_BUS_ADDRESS
 export XDG_CONFIG_HOME="$PWD/obj/smoke-config"
-rm -rf "$XDG_CONFIG_HOME"
+export XDG_DATA_HOME="$PWD/obj/smoke-data"
+rm -rf "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
 
 server=
 if [ "$SMOKE_INSIDE" = broadway ]; then

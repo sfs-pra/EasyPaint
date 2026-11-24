@@ -321,3 +321,6 @@ msgstr "Файлы JPEG не сохраняются автоматически: 
 
 msgid "Fit to window"
 msgstr "Вписать в окно"
+
+msgid "Recent files"
+msgstr "Недавние файлы"

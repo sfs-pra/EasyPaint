@@ -101,7 +101,24 @@ OpenFile(const char* path)
 		return false;
 	}
 	sWindows.push_back(new MainWindow(sApplication, image, path));
+	AddRecent(path);
 	return true;
+}
+
+
+void
+AddRecent(const char* path)
+{
+	gchar* uri = g_filename_to_uri(path, NULL, NULL);
+	if (uri == NULL) {
+		// A relative path, from the command line.
+		gchar* absolute = g_canonicalize_filename(path, NULL);
+		uri = g_filename_to_uri(absolute, NULL, NULL);
+		g_free(absolute);
+	}
+	if (uri != NULL)
+		gtk_recent_manager_add_item(gtk_recent_manager_get_default(), uri);
+	g_free(uri);
 }
 
 

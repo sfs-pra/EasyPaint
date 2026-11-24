@@ -131,6 +131,7 @@ const struct {
 } kMenuIcons[] = {
 	{ "New…", "document-new" },
 	{ "Open…", "document-open" },
+	{ "Recent files", "document-open-recent" },
 	{ "Save", "document-save" },
 	{ "Save as…", "document-save-as" },
 	{ "Page setup…", "document-page-setup" },
@@ -534,6 +535,7 @@ MainWindow::_BuildMenuBar()
 		fAccelGroup, GDK_KEY_n, GDK_CONTROL_MASK);
 	AddItem(menu, _("Open…"), "Open…", activate, this, fMenuItems,
 		fAccelGroup, GDK_KEY_o, GDK_CONTROL_MASK);
+	_AddRecentMenu(menu);
 	AddSeparator(menu);
 	AddItem(menu, _("Save"), "Save", activate, this, fMenuItems,
 		fAccelGroup, GDK_KEY_s, GDK_CONTROL_MASK);
@@ -645,6 +647,40 @@ MainWindow::_BuildMenuBar()
 		this, fMenuItems, fAccelGroup);
 
 	return bar;
+}
+
+
+// File > Recent files: the images on the desktop's list of recent files,
+// newest first, which GTK keeps for every program.
+void
+MainWindow::_AddRecentMenu(GtkWidget* fileMenu)
+{
+	GtkWidget* recent = gtk_recent_chooser_menu_new();
+	GtkRecentChooser* chooser = GTK_RECENT_CHOOSER(recent);
+	GtkRecentFilter* filter = gtk_recent_filter_new();
+	gtk_recent_filter_add_pixbuf_formats(filter);
+	gtk_recent_filter_add_mime_type(filter, "image/webp");
+	gtk_recent_chooser_set_filter(chooser, filter);
+	gtk_recent_chooser_set_local_only(chooser, TRUE);
+	gtk_recent_chooser_set_sort_type(chooser, GTK_RECENT_SORT_MRU);
+	gtk_recent_chooser_set_limit(chooser, 10);
+	g_signal_connect(recent, "item-activated", G_CALLBACK(
+		+[](GtkRecentChooser* chooser, gpointer) {
+			gchar* uri = gtk_recent_chooser_get_current_uri(chooser);
+			gchar* path = uri != NULL
+				? g_filename_from_uri(uri, NULL, NULL) : NULL;
+			if (path != NULL) {
+				RememberFolder(path);
+				App::OpenFile(path);
+			}
+			g_free(path);
+			g_free(uri);
+		}), NULL);
+
+	GtkWidget* item = NewMenuItem(_("Recent files"), "Recent files");
+	gtk_menu_item_set_submenu(GTK_MENU_ITEM(item), recent);
+	gtk_menu_shell_append(GTK_MENU_SHELL(fileMenu), item);
+	fMenuItems["Recent files"] = item;
 }
 
 
@@ -964,6 +1000,7 @@ MainWindow::SaveTo(const char* path, bool quiet)
 	}
 
 	fPath = path;
+	App::AddRecent(path);
 	fCanvas->SetModified(false);
 	_UpdateTitle();
 	return true;

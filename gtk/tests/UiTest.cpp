@@ -239,6 +239,22 @@ SelfTest()
 	CHECK(canvas->IsModified());
 	CHECK(gtk_window_get_title(GTK_WINDOW(window->Window()))[0] == '*');
 	CHECK(window->SaveTo("obj/ui-test.png"));
+	{
+		// A saved file goes on the list of recent files (the smoke script
+		// gave the test its own), which File > Recent files shows.
+		gchar* current_dir = g_get_current_dir();
+		gchar* saved = g_build_filename(current_dir, "obj", "ui-test.png",
+			NULL);
+		gchar* uri = g_filename_to_uri(saved, NULL, NULL);
+		// GTK looks up the file's type before it adds it.
+		Pump(500);
+		CHECK(gtk_recent_manager_has_item(gtk_recent_manager_get_default(),
+			uri));
+		g_free(uri);
+		g_free(saved);
+		g_free(current_dir);
+		CHECK(window->MenuItemSensitive("Recent files"));
+	}
 	CHECK(!canvas->IsModified());
 	CHECK(strcmp(gtk_window_get_title(GTK_WINDOW(window->Window())),
 		"ui-test.png") == 0);
