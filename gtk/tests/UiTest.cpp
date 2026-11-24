@@ -235,6 +235,9 @@ SelfTest()
 	Pump();
 
 	// File saving and reopening, including a quiet failure.
+	// Changes not yet saved show as "*" before the name.
+	CHECK(canvas->IsModified());
+	CHECK(gtk_window_get_title(GTK_WINDOW(window->Window()))[0] == '*');
 	CHECK(window->SaveTo("obj/ui-test.png"));
 	CHECK(!canvas->IsModified());
 	CHECK(strcmp(gtk_window_get_title(GTK_WINDOW(window->Window())),

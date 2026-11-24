@@ -332,7 +332,9 @@ CanvasView::EndDrawing()
 {
 	delete fPainter;
 	fPainter = NULL;
-	fModified = true;
+	// Through SetModified() the first time, so the window title shows it.
+	if (!fModified)
+		SetModified(true);
 }
 
 

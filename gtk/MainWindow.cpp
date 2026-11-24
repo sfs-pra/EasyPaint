@@ -1240,7 +1240,10 @@ MainWindow::_UpdateTitle()
 {
 	gchar* name = fPath.empty() ? g_strdup(_("Untitled"))
 		: g_path_get_basename(fPath.c_str());
-	gtk_window_set_title(GTK_WINDOW(fWindow), name);
+	// "*" in front while there are changes to save, as most editors do.
+	gchar* title = g_strconcat(fCanvas->IsModified() ? "*" : "", name, NULL);
+	gtk_window_set_title(GTK_WINDOW(fWindow), title);
+	g_free(title);
 	g_free(name);
 }
 
