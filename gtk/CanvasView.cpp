@@ -81,6 +81,7 @@ CanvasView::~CanvasView()
 	delete fPainter;
 	delete fPreviewBase;
 	delete fResizeOriginal;
+	_DropHalves();
 	delete fImage;
 }
 
@@ -747,6 +748,8 @@ CanvasView::PickColor(Point imagePoint, rgb_color& color) const
 void
 CanvasView::Invalidate()
 {
+	// Whatever changed, the halved copies may show the old picture.
+	_DropHalves();
 	if (fWidget != NULL)
 		gtk_widget_queue_draw(fWidget);
 }
@@ -755,6 +758,7 @@ CanvasView::Invalidate()
 void
 CanvasView::InvalidateImage(Rect imageRect)
 {
+	_DropHalves();
 	if (fWidget == NULL)
 		return;
 	if (!imageRect.IsValid())
@@ -950,6 +954,42 @@ CanvasView::EndPan()
 }
 
 
+cairo_surface_t*
+CanvasView::_Halved(int level)
+{
+	while ((int)fHalves.size() < level) {
+		cairo_surface_t* larger = fHalves.empty() ? fImage->Surface()
+			: fHalves.back();
+		int width = cairo_image_surface_get_width(larger);
+		int height = cairo_image_surface_get_height(larger);
+		cairo_surface_t* half = cairo_image_surface_create(
+			CAIRO_FORMAT_ARGB32, std::max(1, (width + 1) / 2),
+			std::max(1, (height + 1) / 2));
+		cairo_t* context = cairo_create(half);
+		cairo_scale(context, 0.5, 0.5);
+		cairo_set_source_surface(context, larger, 0, 0);
+		// At exactly half the size, bilinear filtering samples between
+		// four pixels: their average.
+		cairo_pattern_set_filter(cairo_get_source(context),
+			CAIRO_FILTER_BILINEAR);
+		cairo_set_operator(context, CAIRO_OPERATOR_SOURCE);
+		cairo_paint(context);
+		cairo_destroy(context);
+		fHalves.push_back(half);
+	}
+	return fHalves[level - 1];
+}
+
+
+void
+CanvasView::_DropHalves()
+{
+	for (cairo_surface_t* half : fHalves)
+		cairo_surface_destroy(half);
+	fHalves.clear();
+}
+
+
 void
 CanvasView::_DrawCheckerboard(cairo_t* context, Rect rect)
 {
@@ -993,10 +1033,26 @@ CanvasView::Draw(cairo_t* context)
 	cairo_rectangle(context, imageRect.left, imageRect.top,
 		imageRect.Width() + 1, imageRect.Height() + 1);
 	cairo_clip(context);
-	cairo_scale(context, fZoom, fZoom);
-	cairo_set_source_surface(context, fImage->Surface(), 0, 0);
-	// Whole pixels, however far in the zoom is.
-	cairo_pattern_set_filter(cairo_get_source(context), CAIRO_FILTER_NEAREST);
+	cairo_surface_t* source = fImage->Surface();
+	double scale = fZoom;
+	cairo_filter_t filter = CAIRO_FILTER_NEAREST;
+	if (fZoom < 1) {
+		// Zoomed out, a photo shown with only some of its pixels ripples.
+		// Bilinear filtering averages neighbours, which is enough down to
+		// half the size; further down, start from a halved copy.
+		filter = CAIRO_FILTER_BILINEAR;
+		int level = 0;
+		while (scale < 0.5) {
+			scale *= 2;
+			level++;
+		}
+		if (level > 0)
+			source = _Halved(level);
+	}
+	cairo_scale(context, scale, scale);
+	cairo_set_source_surface(context, source, 0, 0);
+	// Zoomed in, whole square pixels.
+	cairo_pattern_set_filter(cairo_get_source(context), filter);
 	cairo_paint(context);
 	cairo_restore(context);
 

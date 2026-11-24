@@ -13,6 +13,7 @@
 #include <cairo.h>
 
 #include <deque>
+#include <vector>
 #include <functional>
 
 #include "Bitmap.h"
@@ -163,6 +164,10 @@ private:
 			void				_ClearHistory(std::deque<Bitmap*>& history);
 			void				_ImageSizeChanged();
 			void				_DrawCheckerboard(cairo_t* context, Rect rect);
+			// The image halved level times, each pixel the average of
+			// 2 x 2 below it; made when first needed after a change.
+			cairo_surface_t*	_Halved(int level);
+			void				_DropHalves();
 
 			GtkWidget*			fWidget;
 			Bitmap*				fImage;
@@ -196,6 +201,10 @@ private:
 			Point				fPanScroll;		// the scroll bars then
 			// Ctrl and a touchpad: the part of a zoom step not made yet.
 			double				fZoomScroll;
+
+			// For drawing zoomed out: fHalves[0] is half the size, [1] a
+			// quarter, ...
+			std::vector<cairo_surface_t*>	fHalves;
 };
 
 #endif	// CANVAS_VIEW_H

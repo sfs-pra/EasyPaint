@@ -328,6 +328,39 @@ main()
 		CHECK(CanvasView::FitZoom(100000, 10, 500, 500) == 0.02f);
 	}
 	{
+		// Zoomed out, the picture is shown averaged, not with every
+		// fourth pixel: one-pixel black and white stripes come out grey.
+		// After the picture changes, the shown picture changes too.
+		Reset();
+		Bitmap* stripes = ImageIO::NewImage(400, 400);
+		for (int32 x = 0; x < 400; x += 2)
+			ImageOps::FillRect(stripes->Pixels(), x, 0, 1, 400, kBlack);
+		CanvasView canvas(stripes);
+		auto shown = [&](float zoom) {
+			canvas.SetZoom(zoom);
+			cairo_surface_t* screen = cairo_image_surface_create(
+				CAIRO_FORMAT_RGB24, 120, 120);
+			cairo_t* context = cairo_create(screen);
+			canvas.Draw(context);
+			cairo_destroy(context);
+			cairo_surface_flush(screen);
+			uint32 pixel = ((uint32*)cairo_image_surface_get_data(screen))[
+				20 * cairo_image_surface_get_stride(screen) / 4 + 20];
+			cairo_surface_destroy(screen);
+			return pixel & 0xffffff;
+		};
+		for (float zoom : { 0.25f, 0.2f, 0.12f }) {
+			uint32 pixel = shown(zoom);
+			fprintf(stderr, "stripes at %g: %06x\n", zoom, pixel);
+			CHECK(ImageOps::Green(pixel) > 90 && ImageOps::Green(pixel) < 165);
+		}
+		ImageOps::FillRect(canvas.Pixels(), 0, 0, 400, 400, kRed);
+		canvas.InvalidateImage(Rect());
+		CHECK(shown(0.25f) == 0xff0000);
+		// Zoomed in, pixels stay square.
+		CHECK(shown(4) == 0xff0000);
+	}
+	{
 		// The grip at the bottom right corner resizes the canvas; what
 		// was drawn stays where it was.
 		Reset();
