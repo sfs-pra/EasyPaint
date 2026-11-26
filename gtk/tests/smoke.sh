@@ -45,6 +45,9 @@ if [ -z "$SMOKE_DBUS" ] && command -v dbus-run-session >/dev/null 2>&1; then
 fi
 export XDG_CONFIG_HOME="$PWD/obj/smoke-config"
 export XDG_DATA_HOME="$PWD/obj/smoke-data"
+# GSettings in memory: through the bus above, the file chooser in the UI
+# test would save its window size and other settings in the user's dconf.
+export GSETTINGS_BACKEND=memory
 rm -rf "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
 
 server=
