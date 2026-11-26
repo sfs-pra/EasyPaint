@@ -35,6 +35,8 @@ public:
 			GtkWidget*			Window() const { return fWindow; }
 			CanvasView*			Canvas() const { return fCanvas; }
 			ToolBox*			ToolPanel() const { return fToolBox; }
+			GMenuModel*			MenuModel() const
+									{ return G_MENU_MODEL(fMenuModel); }
 			// What the status bar says about the selection.
 			const char*			SelectionStatus() const
 									{ return gtk_label_get_text(

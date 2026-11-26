@@ -159,6 +159,19 @@ const struct {
 };
 
 
+// A section of the menu, for the items between two separators: GTK 4 draws
+// a separator between sections, and an item without a label is an empty row,
+// not a separator. The menu holds the section.
+GMenu*
+AddSection(GMenu* menu)
+{
+	GMenu* section = g_menu_new();
+	g_menu_append_section(menu, NULL, G_MENU_MODEL(section));
+	g_object_unref(section);
+	return section;
+}
+
+
 const char*
 IconFor(const char* name)
 {
@@ -538,7 +551,8 @@ MainWindow::_BuildMenuBar()
 
 	fMenuModel = g_menu_new();
 
-	GMenu* menu = g_menu_new();
+	GMenu* file = g_menu_new();
+	GMenu* menu = AddSection(file);
 	_AddItem(menu, _("New…"), "New…", "<Control>n");
 	_AddItem(menu, _("Open…"), "Open…", "<Control>o");
 	fRecentMenu = g_menu_new();
@@ -552,31 +566,32 @@ MainWindow::_BuildMenuBar()
 		g_object_unref(item);
 	}
 	fMenuEntries["Recent files"] = "recent";
-	g_menu_append(menu, NULL, NULL);
+	menu = AddSection(file);
 	_AddItem(menu, _("Save"), "Save", "<Control>s");
 	_AddItem(menu, _("Save as…"), "Save as…", "<Control><Shift>s");
-	g_menu_append(menu, NULL, NULL);
+	menu = AddSection(file);
 	_AddItem(menu, _("Page setup…"), "Page setup…");
 	_AddItem(menu, _("Print…"), "Print…", "<Control>p");
-	g_menu_append(menu, NULL, NULL);
+	menu = AddSection(file);
 	_AddItem(menu, _("Close"), "Close", "<Control>w");
 	_AddItem(menu, _("Quit"), "Quit", "<Control>q");
-	g_menu_append_submenu(fMenuModel, _("File"), G_MENU_MODEL(menu));
-	g_object_unref(menu);
+	g_menu_append_submenu(fMenuModel, _("File"), G_MENU_MODEL(file));
+	g_object_unref(file);
 
-	menu = g_menu_new();
+	GMenu* edit = g_menu_new();
+	menu = AddSection(edit);
 	_AddItem(menu, _("Undo"), "Undo", "<Control>z");
 	_AddItem(menu, _("Redo"), "Redo", "<Control><Shift>z");
-	g_menu_append(menu, NULL, NULL);
+	menu = AddSection(edit);
 	_AddItem(menu, _("Cut"), "Cut", "<Control>x");
 	_AddItem(menu, _("Copy"), "Copy", "<Control>c");
 	_AddItem(menu, _("Paste"), "Paste", "<Control>v");
 	_AddItem(menu, _("Delete"), "Delete");
 	_AddItem(menu, _("Select all"), "Select all", "<Control>a");
-	g_menu_append(menu, NULL, NULL);
+	menu = AddSection(edit);
 	_AddItem(menu, _("Settings…"), "Settings…", "<Control>comma");
-	g_menu_append_submenu(fMenuModel, _("Edit"), G_MENU_MODEL(menu));
-	g_object_unref(menu);
+	g_menu_append_submenu(fMenuModel, _("Edit"), G_MENU_MODEL(edit));
+	g_object_unref(edit);
 
 	menu = g_menu_new();
 	for (int i = 0; i < TOOL_COUNT; i++) {
@@ -597,17 +612,19 @@ MainWindow::_BuildMenuBar()
 	g_menu_append_submenu(fMenuModel, _("Effects"), G_MENU_MODEL(menu));
 	g_object_unref(menu);
 
-	menu = g_menu_new();
+	GMenu* image = g_menu_new();
+	menu = AddSection(image);
 	_AddItem(menu, _("Image size…"), "Image size…");
 	_AddItem(menu, _("Canvas size…"), "Canvas size…");
-	g_menu_append(menu, NULL, NULL);
+	menu = AddSection(image);
 	_AddItem(menu, _("Rotate clockwise"), "Rotate clockwise", "<Control>r");
 	_AddItem(menu, _("Rotate counter-clockwise"),
 		"Rotate counter-clockwise", "<Control><Shift>r");
-	g_menu_append_submenu(fMenuModel, _("Image"), G_MENU_MODEL(menu));
-	g_object_unref(menu);
+	g_menu_append_submenu(fMenuModel, _("Image"), G_MENU_MODEL(image));
+	g_object_unref(image);
 
-	menu = g_menu_new();
+	GMenu* view = g_menu_new();
+	menu = AddSection(view);
 	_AddItem(menu, _("Zoom in"), "Zoom in", "<Control>plus");
 	{
 		std::map<std::string, std::string>::iterator it
@@ -630,11 +647,11 @@ MainWindow::_BuildMenuBar()
 	}
 	_AddItem(menu, _("Fit to window"), "Fit to window",
 		"<Control><Shift>f");
-	g_menu_append(menu, NULL, NULL);
+	menu = AddSection(view);
 	for (const auto& zoom : kZooms)
 		_AddItem(menu, zoom.label, zoom.label);
-	g_menu_append_submenu(fMenuModel, _("View"), G_MENU_MODEL(menu));
-	g_object_unref(menu);
+	g_menu_append_submenu(fMenuModel, _("View"), G_MENU_MODEL(view));
+	g_object_unref(view);
 
 	menu = g_menu_new();
 	_AddItem(menu, _("About EasyPaint…"), "About EasyPaint…");
@@ -1265,9 +1282,10 @@ MainWindow::_OpenEffect(effect_id effect)
 void
 MainWindow::_SelectionMenu()
 {
-	GMenu* menu = g_menu_new();
+	GMenu* popup = g_menu_new();
+	GMenu* menu = AddSection(popup);
 	bool selection = fCanvas->HasSelection();
-	auto add = [this, menu](const char* name, bool sensitive) {
+	auto add = [this, &menu](const char* name, bool sensitive) {
 		std::map<std::string, std::string>::iterator it
 			= fMenuEntries.find(name);
 		if (it == fMenuEntries.end())
@@ -1294,11 +1312,11 @@ MainWindow::_SelectionMenu()
 	add("Copy", selection);
 	add("Paste", true);
 	add("Delete", selection);
-	g_menu_append(menu, NULL, NULL);
+	menu = AddSection(popup);
 	add("Select all", true);
 
-	GtkWidget* popover = gtk_popover_menu_new_from_model(G_MENU_MODEL(menu));
-	g_object_unref(menu);
+	GtkWidget* popover = gtk_popover_menu_new_from_model(G_MENU_MODEL(popup));
+	g_object_unref(popup);
 	g_object_ref_sink(popover);
 	g_signal_connect(popover, "closed", G_CALLBACK(
 		+[](GtkPopover* popover, gpointer) {

@@ -72,6 +72,35 @@ ShowLikeRun(GtkWidget* dialog)
 }
 
 
+// True if every item of the menu, its sections and submenus has a label or
+// is a section. GTK 4 shows an item without a label as an empty row, which
+// is what g_menu_append(menu, NULL, NULL) made where a separator was meant.
+static bool
+AllItemsLabelled(GMenuModel* model)
+{
+	bool labelled = true;
+	for (int i = 0; i < g_menu_model_get_n_items(model); i++) {
+		GMenuModel* section = g_menu_model_get_item_link(model, i,
+			G_MENU_LINK_SECTION);
+		GMenuModel* submenu = g_menu_model_get_item_link(model, i,
+			G_MENU_LINK_SUBMENU);
+		char* label = NULL;
+		g_menu_model_get_item_attribute(model, i, G_MENU_ATTRIBUTE_LABEL,
+			"s", &label);
+		if (section == NULL && (label == NULL || label[0] == '\0'))
+			labelled = false;
+		if (section != NULL && !AllItemsLabelled(section))
+			labelled = false;
+		if (submenu != NULL && !AllItemsLabelled(submenu))
+			labelled = false;
+		g_free(label);
+		g_clear_object(&section);
+		g_clear_object(&submenu);
+	}
+	return labelled;
+}
+
+
 static void
 SelfTest()
 {
@@ -81,6 +110,7 @@ SelfTest()
 	MainWindow* window = App::Windows()[0];
 	CanvasView* canvas = window->Canvas();
 	Pump();
+	CHECK(AllItemsLabelled(window->MenuModel()));
 
 	// The main window: a new image of the size in the settings.
 	CHECK(canvas->ImageWidth() == gSettings->BaseWidth());
