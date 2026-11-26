@@ -34,7 +34,8 @@ CORE_SRCS := CanvasView.cpp Cursors.cpp Effects.cpp ImageIO.cpp Painter.cpp \
 UI_SRCS   := App.cpp EffectDialog.cpp MainWindow.cpp SettingsDialog.cpp \
              TextWindow.cpp ToolBox.cpp SizeDialog.cpp
 
-ICONS     := $(wildcard ../icons/*.png)
+# ../icons belongs to the Haiku version; icons/ has the GTK port's own.
+ICONS     := $(wildcard ../icons/*.png icons/*.png)
 
 vpath %.cpp . ../src/core
 
@@ -54,7 +55,8 @@ obj/%.o: %.cpp
 # The icons, linked into the program
 obj/resources.c: easypaint.gresource.xml $(ICONS)
 	@mkdir -p obj
-	glib-compile-resources --sourcedir=../icons --generate-source \
+	glib-compile-resources --sourcedir=../icons --sourcedir=icons \
+		--generate-source \
 		--target=$@ $<
 
 obj/resources.o: obj/resources.c

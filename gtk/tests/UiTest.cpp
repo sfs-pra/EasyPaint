@@ -12,6 +12,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <functional>
 
 #include "App.h"
 #include "CanvasView.h"
@@ -111,6 +112,40 @@ SelfTest()
 	CanvasView* canvas = window->Canvas();
 	Pump();
 	CHECK(AllItemsLabelled(window->MenuModel()));
+	{
+		// The File menu shows its icons: count the images shown in it,
+		// the transparent ones of items without an icon included.
+		GtkWidget* fileItem = gtk_widget_get_first_child(window->MenuBar());
+		GtkWidget* popover = NULL;
+		for (GtkWidget* child = fileItem != NULL
+				? gtk_widget_get_first_child(fileItem) : NULL;
+				child != NULL; child = gtk_widget_get_next_sibling(child)) {
+			if (GTK_IS_POPOVER(child))
+				popover = child;
+		}
+		CHECK(popover != NULL);
+		if (popover != NULL) {
+			gtk_popover_popup(GTK_POPOVER(popover));
+			Pump();
+			int shown = 0;
+			std::function<void(GtkWidget*)> count = [&](GtkWidget* widget) {
+				if (GTK_IS_IMAGE(widget) && gtk_widget_get_visible(widget)
+					&& gtk_widget_get_mapped(widget)) {
+					shown++;
+				}
+				for (GtkWidget* child = gtk_widget_get_first_child(widget);
+						child != NULL; child = gtk_widget_get_next_sibling(child))
+					count(child);
+			};
+			count(popover);
+			fprintf(stderr, "File menu icons shown: %d\n", shown);
+			// New, Open, Recent files, Save, Save as, Page setup, Print,
+			// Close, Quit
+			CHECK(shown >= 9);
+			gtk_popover_popdown(GTK_POPOVER(popover));
+			Pump();
+		}
+	}
 
 	// The main window: a new image of the size in the settings.
 	CHECK(canvas->ImageWidth() == gSettings->BaseWidth());

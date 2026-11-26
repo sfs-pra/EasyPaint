@@ -183,6 +183,47 @@ IconFor(const char* name)
 }
 
 
+// The theme's icon for the item, or a transparent one as big, so the labels
+// of a menu line up. The caller owns it.
+GIcon*
+MenuIcon(const char* name)
+{
+	const char* iconName = IconFor(name);
+	if (iconName != NULL)
+		return g_themed_icon_new(iconName);
+	GFile* blank = g_file_new_for_uri(
+		"resource:///org/easypaint/icons/blank.png");
+	GIcon* icon = g_file_icon_new(blank);
+	g_object_unref(blank);
+	return icon;
+}
+
+
+// GTK 4 menus show an item's icon only for icon-only items: GtkModelButton
+// hides the image whenever the item has a label. Show the images again. It
+// hides them only when an item's icon, label or shortcut changes, which ours
+// don't. GtkModelButton isn't public; if a GTK version renames it, the
+// menus are just without icons, as before.
+void
+ShowMenuIcons(GtkWidget* widget)
+{
+	GType modelButton = g_type_from_name("GtkModelButton");
+	bool isModelButton = modelButton != 0
+		&& G_TYPE_CHECK_INSTANCE_TYPE(widget, modelButton);
+	for (GtkWidget* child = gtk_widget_get_first_child(widget); child != NULL;
+			child = gtk_widget_get_next_sibling(child)) {
+		if (isModelButton && GTK_IS_IMAGE(child)
+			&& gtk_image_get_storage_type(GTK_IMAGE(child))
+				!= GTK_IMAGE_EMPTY) {
+			gtk_widget_set_visible(child, TRUE);
+			// The button lays its children out without a gap.
+			gtk_widget_set_margin_end(child, 6);
+		}
+		ShowMenuIcons(child);
+	}
+}
+
+
 gint
 CompareRecent(gconstpointer a, gconstpointer b)
 {
@@ -659,6 +700,20 @@ MainWindow::_BuildMenuBar()
 	g_object_unref(menu);
 
 	fMenuBar = gtk_popover_menu_bar_new_from_model(G_MENU_MODEL(fMenuModel));
+	// Each menu of the bar is a popover; show its icons as it opens, which
+	// also covers the rows Recent files gets later.
+	for (GtkWidget* item = gtk_widget_get_first_child(fMenuBar); item != NULL;
+			item = gtk_widget_get_next_sibling(item)) {
+		for (GtkWidget* child = gtk_widget_get_first_child(item);
+				child != NULL; child = gtk_widget_get_next_sibling(child)) {
+			if (GTK_IS_POPOVER(child)) {
+				g_signal_connect(child, "show", G_CALLBACK(
+					+[](GtkWidget* popover, gpointer) {
+						ShowMenuIcons(popover);
+					}), NULL);
+			}
+		}
+	}
 
 	fRecentChangedId = g_signal_connect(gtk_recent_manager_get_default(),
 		"changed", G_CALLBACK(
@@ -720,9 +775,9 @@ MainWindow::_AddItem(GMenu* menu, const char* label, const char* name,
 	GMenuItem* item = g_menu_item_new(label, NULL);
 	std::string detailed = "win." + actionName;
 	g_menu_item_set_action_and_target_value(item, detailed.c_str(), NULL);
-	const char* iconName = IconFor(name);
-	if (iconName != NULL) {
-		GIcon* icon = g_themed_icon_new(iconName);
+	// Tools are radio items: their mark goes where the icon would.
+	if (tool < 0) {
+		GIcon* icon = MenuIcon(name);
 		g_menu_item_set_icon(item, icon);
 		g_object_unref(icon);
 	}
@@ -1294,12 +1349,9 @@ MainWindow::_SelectionMenu()
 		std::string detailed = "win." + it->second;
 		g_menu_item_set_action_and_target_value(item, detailed.c_str(),
 			NULL);
-		const char* iconName = IconFor(name);
-		if (iconName != NULL) {
-			GIcon* icon = g_themed_icon_new(iconName);
-			g_menu_item_set_icon(item, icon);
-			g_object_unref(icon);
-		}
+		GIcon* icon = MenuIcon(name);
+		g_menu_item_set_icon(item, icon);
+		g_object_unref(icon);
 		g_menu_append_item(menu, item);
 		g_object_unref(item);
 		std::map<std::string, GSimpleAction*>::iterator action
@@ -1328,6 +1380,7 @@ MainWindow::_SelectionMenu()
 		(int)fCanvas->LastPointer().y, 1, 1 };
 	gtk_popover_set_pointing_to(GTK_POPOVER(popover), &rect);
 	gtk_popover_set_has_arrow(GTK_POPOVER(popover), FALSE);
+	ShowMenuIcons(popover);
 	gtk_popover_popup(GTK_POPOVER(popover));
 }
 

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The tool icons and pointers, read from ../icons and linked into the
-     program. Cursors::FromResource("cursor_fill") loads
+<!-- The tool icons and pointers, read from ../icons (and icons/ for the GTK
+     port's own) and linked into the program. Cursors::FromResource("cursor_fill") loads
      /org/easypaint/icons/cursor_fill.png. -->
 <gresources>
   <gresource prefix="/org/easypaint/icons">
@@ -20,5 +20,7 @@
     <file>tool-rectangle.png</file>
     <file>tool-spray.png</file>
     <file>tool-text.png</file>
+    <!-- In menus, for items without an icon, so the labels line up. -->
+    <file>blank.png</file>
   </gresource>
 </gresources>
