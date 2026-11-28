@@ -630,7 +630,18 @@ CanvasView::ResizeImage(int32 width, int32 height)
 	Bitmap* scaled = ImageIO::NewImage(width, height);
 	if (scaled == NULL)
 		return;
-	ImageOps::Scale(Pixels(), scaled->Pixels());
+	// Smoothed, unlike a dragged selection: since cairo 1.14 "good" also
+	// averages the pixels when shrinking.
+	cairo_t* context = cairo_create(scaled->Surface());
+	cairo_scale(context, (double)width / ImageWidth(),
+		(double)height / ImageHeight());
+	cairo_set_source_surface(context, fImage->Surface(), 0, 0);
+	cairo_pattern_set_filter(cairo_get_source(context), CAIRO_FILTER_GOOD);
+	// Or the edges fade into the transparent outside.
+	cairo_pattern_set_extend(cairo_get_source(context), CAIRO_EXTEND_PAD);
+	cairo_set_operator(context, CAIRO_OPERATOR_SOURCE);
+	cairo_paint(context);
+	cairo_destroy(context);
 	ReplaceImage(scaled, true);
 }
 
