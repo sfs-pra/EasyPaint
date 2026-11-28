@@ -92,7 +92,7 @@ check() {
 }
 
 check new
-check file ../docs/screenshots/linux-main-window.png
+check file ../docs/screenshots/gtk4-main.png
 
 # The interface test opens the windows and dialogs and drives them.
 if obj/UiTest > obj/smoke-ui.log 2>&1; then
