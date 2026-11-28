@@ -439,6 +439,28 @@ SelfTest()
 		gtk_widget_destroy(big->Window());
 		Pump();
 	}
+
+	{
+		// A picture bigger than the canvas grows it, and comes in whole;
+		// one undo takes the paste and the growth back.
+		int32 width = canvas->ImageWidth();
+		int32 height = canvas->ImageHeight();
+		Bitmap* bigger = ImageIO::NewImage(width + 50, height + 20);
+		ImageIO::CopyToClipboard(bigger);
+		delete bigger;
+		Pump();
+		CHECK(window->ActivateMenu("Paste"));
+		Pump();
+		CHECK(canvas->ImageWidth() == width + 50);
+		CHECK(canvas->ImageHeight() == height + 20);
+		Rect pasted = canvas->SelectionRect();
+		CHECK(pasted.left == 0 && pasted.top == 0);
+		CHECK(pasted.IntegerWidth() + 1 == width + 50);
+		CHECK(window->ActivateMenu("Undo"));
+		Pump();
+		CHECK(canvas->ImageWidth() == width);
+		CHECK(canvas->ImageHeight() == height);
+	}
 	while (canvas->CanUndo())
 		canvas->Undo();
 	CHECK(!canvas->CanUndo());
