@@ -512,15 +512,32 @@ CanvasView::Paste()
 	if (bitmap == NULL)
 		return;
 
-	// Paste at the top left of what's visible.
+	// A picture bigger than the canvas grows it, as in the Qt 6 EasyPaint.
+	int32 width = std::max(ImageWidth(), bitmap->Width());
+	int32 height = std::max(ImageHeight(), bitmap->Height());
+	bool grow = width != ImageWidth() || height != ImageHeight();
+	if (grow) {
+		ResizeCanvas(width, height);
+		// It fails quietly when there's no memory for the bigger image.
+		grow = ImageWidth() == width && ImageHeight() == height;
+	}
+
+	// Paste at the top left of what's visible, moved back so all of it is
+	// on the canvas.
 	Point where = ToImage(_VisibleRect().LeftTop());
-	where.x = std::max(0.0f, std::min(where.x, (float)ImageWidth() - 1));
-	where.y = std::max(0.0f, std::min(where.y, (float)ImageHeight() - 1));
+	where.x = std::max(0.0f, std::min(where.x,
+		(float)(ImageWidth() - bitmap->Width())));
+	where.y = std::max(0.0f, std::min(where.y,
+		(float)(ImageHeight() - bitmap->Height())));
 	for (int32 i = 0; i < TOOL_COUNT; i++) {
 		if (i != TOOL_SELECTION)
 			fTools[i]->Finish();
 	}
 	fSelectionTool->Paste(bitmap, where);
+	// One undo takes back both: the step of the paste only holds the
+	// grown blank canvas.
+	if (grow)
+		DropLastUndo();
 }
 
 
