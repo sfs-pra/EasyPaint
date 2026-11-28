@@ -379,13 +379,26 @@ main()
 		CHECK(canvas.ImageWidth() == 30 && canvas.ImageHeight() == 40);
 		CHECK(canvas.Pixels().At(24, 5) == kBlack);
 		canvas.ResizeImage(60, 80);
-		CHECK(Count(canvas, kBlack) == 4);
+		CHECK(canvas.ImageWidth() == 60 && canvas.ImageHeight() == 80);
+		// Smoothed: the black pixel fades into grey around it.
+		CHECK(Count(canvas, kWhite) + Count(canvas, kBlack) < 60 * 80);
+		CHECK((canvas.Pixels().At(48, 10) & 0xff) < 0x80);
 		canvas.ResizeCanvas(10, 10);
-		CHECK(Count(canvas, kBlack) == 0);
+		CHECK(Count(canvas, kWhite) == 100);
 		canvas.Undo();
 		canvas.ApplySimpleEffect(EFFECT_NEGATIVE);
-		CHECK(Count(canvas, kWhite) == 4);
-		CHECK(Count(canvas, kBlack) == 60 * 80 - 4);
+		CHECK(canvas.Pixels().At(0, 0) == kBlack);
+	}
+	{
+		// Shrinking averages: black and white make grey, opaque to the
+		// edges.
+		Reset();
+		CanvasView canvas(ImageIO::NewImage(2, 1));
+		canvas.Pixels().At(0, 0) = kBlack;
+		canvas.ResizeImage(1, 1);
+		uint32 pixel = canvas.Pixels().At(0, 0);
+		CHECK((pixel >> 24) == 0xff);
+		CHECK((pixel & 0xff) > 0x40 && (pixel & 0xff) < 0xc0);
 	}
 	{
 		// Half-transparent pixels survive an effect and come back
