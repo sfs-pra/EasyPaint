@@ -298,6 +298,20 @@ SelfTest()
 	// Changes not yet saved show as "*" before the name.
 	CHECK(canvas->IsModified());
 	CHECK(gtk_window_get_title(GTK_WINDOW(window->Window()))[0] == '*');
+	{
+		// Files it can't open stay off File > Recent files. The smoke
+		// script's earlier runs put images on the test's own list: clear it.
+		gtk_recent_manager_purge_items(gtk_recent_manager_get_default(),
+			NULL);
+		GtkRecentData data = {};
+		data.mime_type = (char*)"text/plain";
+		data.app_name = (char*)"UiTest";
+		data.app_exec = (char*)"true";
+		gtk_recent_manager_add_full(gtk_recent_manager_get_default(),
+			"file:///tmp/not-an-image.txt", &data);
+		Pump(500);
+		CHECK(!window->MenuItemSensitive("Recent files"));
+	}
 	CHECK(window->SaveTo("obj/ui-test.png"));
 	{
 		// A saved file goes on the list of recent files (the smoke script

@@ -224,6 +224,32 @@ ShowMenuIcons(GtkWidget* widget)
 }
 
 
+// File > Recent files lists the local files the program can open, as the
+// GTK 3 port's recent chooser with its pixbuf filter does.
+bool
+IsRecentImage(GtkRecentInfo* info)
+{
+	if (!gtk_recent_info_is_local(info))
+		return false;
+	const gchar* type = gtk_recent_info_get_mime_type(info);
+	if (type == NULL)
+		return false;
+	if (strcmp(type, "image/webp") == 0)
+		return true;
+	bool found = false;
+	GSList* formats = gdk_pixbuf_get_formats();
+	for (GSList* link = formats; link != NULL && !found; link = link->next) {
+		gchar** types = gdk_pixbuf_format_get_mime_types(
+			(GdkPixbufFormat*)link->data);
+		for (int i = 0; types != NULL && types[i] != NULL && !found; i++)
+			found = strcmp(types[i], type) == 0;
+		g_strfreev(types);
+	}
+	g_slist_free(formats);
+	return found;
+}
+
+
 gint
 CompareRecent(gconstpointer a, gconstpointer b)
 {
@@ -822,7 +848,7 @@ MainWindow::_RefreshRecentMenu()
 		GtkRecentInfo* info = (GtkRecentInfo*)link->data;
 		const gchar* uri = gtk_recent_info_get_uri(info);
 		const gchar* label = gtk_recent_info_get_display_name(info);
-		if (uri == NULL)
+		if (uri == NULL || !IsRecentImage(info))
 			continue;
 		GMenuItem* item = g_menu_item_new(label != NULL ? label : uri,
 			NULL);
