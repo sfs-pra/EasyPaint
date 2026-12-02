@@ -43,8 +43,10 @@ TextWindow::TextWindow(CanvasView* canvas, const char* text,
 	GtkWidget* buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
 	GtkWidget* ok = gtk_button_new_with_label(_("OK"));
 	GtkWidget* cancel = gtk_button_new_with_label(_("Cancel"));
-	gtk_box_append(GTK_BOX(buttons), ok);
+	// Cancel, then OK, at the right, as in the GTK 3 port and the dialogs.
+	gtk_widget_set_halign(buttons, GTK_ALIGN_END);
 	gtk_box_append(GTK_BOX(buttons), cancel);
+	gtk_box_append(GTK_BOX(buttons), ok);
 	gtk_box_append(GTK_BOX(box), buttons);
 
 	GtkTextBuffer* buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(fView));
